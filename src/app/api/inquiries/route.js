@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createInquiry, getOwnerDashboardData } from '@/lib/dataStore';
 import { getRequestUser, isOwnerOrAdmin } from '@/lib/auth';
+import { checkRateLimit, getClientIp, hashIdentifier } from '@/lib/security';
 
 export async function GET(request) {
   try {
@@ -19,6 +20,15 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    const ipKey = `inq:${hashIdentifier(getClientIp(request))}`;
+    const limit = checkRateLimit(ipKey, { maxRequests: 10, windowMs: 10 * 60 * 1000 });
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: `Too many inquiries submitted. Please try again in ${limit.retryAfterSec}s.` },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
+      );
+    }
+
     const body = await request.json();
     const { pg_id, visitor_name, visitor_phone, visitor_email, preferred_room, move_in_date, message } = body || {};
 

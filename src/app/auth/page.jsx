@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import {
@@ -18,9 +18,81 @@ import {
   EyeOff,
   CheckCircle2,
   RefreshCw,
+  ShieldAlert,
+  Check,
+  X,
 } from 'lucide-react';
 import { DEMO_ACCOUNTS, useAuth } from '@/components/AuthContext';
 import { useToast } from '@/components/ToastProvider';
+import { evaluatePasswordStrength } from '@/lib/passwordPolicy';
+
+function PasswordStrengthMeter({ password, email }) {
+  const analysis = useMemo(
+    () => evaluatePasswordStrength(password, email),
+    [password, email]
+  );
+
+  if (!password) return null;
+
+  const barColors = [
+    'bg-rose-500',
+    'bg-rose-500',
+    'bg-amber-500',
+    'bg-yellow-500',
+    'bg-emerald-500',
+    'bg-teal-600',
+  ];
+
+  const rules = [
+    { ok: analysis.checks.minLength, text: '8+ chars' },
+    { ok: analysis.checks.hasUpper, text: 'Uppercase' },
+    { ok: analysis.checks.hasLower, text: 'Lowercase' },
+    { ok: analysis.checks.hasNumber, text: 'Number' },
+    { ok: analysis.checks.hasSpecial, text: 'Symbol (!@#)' },
+  ];
+
+  return (
+    <div className="space-y-2 rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+      <div className="flex items-center justify-between text-[11px] font-bold">
+        <span className="text-slate-500">Password strength</span>
+        <span
+          className={
+            analysis.isValid
+              ? 'text-emerald-700'
+              : analysis.score <= 2
+              ? 'text-rose-600'
+              : 'text-amber-700'
+          }
+        >
+          {analysis.label}
+        </span>
+      </div>
+      <div className="grid grid-cols-5 gap-1">
+        {[1, 2, 3, 4, 5].map((i) => (
+          <div
+            key={i}
+            className={`h-1.5 rounded-full transition-colors ${
+              i <= analysis.score ? barColors[analysis.score] : 'bg-slate-200'
+            }`}
+          />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5">
+        {rules.map((r) => (
+          <span
+            key={r.text}
+            className={`inline-flex items-center gap-1 text-[10px] font-semibold ${
+              r.ok ? 'text-emerald-700' : 'text-slate-400'
+            }`}
+          >
+            {r.ok ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
+            {r.text}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function AuthPageInner() {
   const router = useRouter();
@@ -41,7 +113,13 @@ function AuthPageInner() {
   // 'signin' | 'signup' | 'forgot_email' | 'forgot_otp' | 'forgot_new_password'
   const [view, setView] = useState('signin');
   const [roleChoice, setRoleChoice] = useState('owner');
-  const [form, setForm] = useState({ name: '', email: '', phone: '', password: '' });
+  const [form, setForm] = useState({
+    name: '',
+    email: '',
+    phone: '',
+    password: '',
+    confirmPassword: '',
+  });
   const [showPassword, setShowPassword] = useState(false);
 
   // Forgot password OTP state
@@ -50,10 +128,11 @@ function AuthPageInner() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [resendTimer, setResendTimer] = useState(0);
+  const [securityAlert, setSecurityAlert] = useState('');
+  const [lockoutTimer, setLockoutTimer] = useState(0);
 
   const [submitting, setSubmitting] = useState(false);
 
-  // Automatically jump to New Password step if redirected from recovery link
   useEffect(() => {
     const mode = searchParams.get('mode');
     if (passwordRecoveryActive || mode === 'reset') {
@@ -61,12 +140,17 @@ function AuthPageInner() {
     }
   }, [passwordRecoveryActive, searchParams]);
 
-  // Countdown for OTP resend button
   useEffect(() => {
     if (resendTimer <= 0) return undefined;
     const t = setTimeout(() => setResendTimer((s) => s - 1), 1000);
     return () => clearTimeout(t);
   }, [resendTimer]);
+
+  useEffect(() => {
+    if (lockoutTimer <= 0) return undefined;
+    const t = setTimeout(() => setLockoutTimer((s) => s - 1), 1000);
+    return () => clearTimeout(t);
+  }, [lockoutTimer]);
 
   const redirectForRole = (role) => {
     if (role === 'admin') router.push('/admin/dashboard');
@@ -76,6 +160,7 @@ function AuthPageInner() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    setSecurityAlert('');
     setSubmitting(true);
     try {
       if (view === 'signin') {
@@ -83,6 +168,13 @@ function AuthPageInner() {
         toast('Welcome back to OroHomes!', 'success');
         redirectForRole(user?.role || 'user');
       } else {
+        if (form.password !== form.confirmPassword) {
+          throw new Error('Passwords do not match.');
+        }
+        const strength = evaluatePasswordStrength(form.password, form.email);
+        if (!strength.isValid) {
+          throw new Error(strength.error);
+        }
         const data = await signUp({
           name: form.name,
           email: form.email,
@@ -99,6 +191,7 @@ function AuthPageInner() {
         }
       }
     } catch (err) {
+      setSecurityAlert(err.message || 'Authentication failed.');
       toast(err.message || 'Authentication failed', 'error');
     } finally {
       setSubmitting(false);
@@ -107,6 +200,7 @@ function AuthPageInner() {
 
   const handleSendOtp = async (e) => {
     if (e) e.preventDefault();
+    setSecurityAlert('');
     const target = resetEmail.trim();
     if (!target) {
       toast('Please enter your Gmail / email address.', 'error');
@@ -114,12 +208,15 @@ function AuthPageInner() {
     }
     setSubmitting(true);
     try {
-      await sendPasswordResetOtp(target);
-      toast(`6-digit OTP sent to ${target}. Check your inbox & spam folder.`, 'success');
+      const res = await sendPasswordResetOtp(target);
+      toast(res.message || 'If registered, a 6-digit OTP has been sent to your Gmail.', 'success');
       setResendTimer(60);
+      setOtpCode('');
       setView('forgot_otp');
     } catch (err) {
-      toast(err.message || 'Could not send OTP. Please try again.', 'error');
+      if (err.retryAfter) setLockoutTimer(err.retryAfter);
+      setSecurityAlert(err.message || 'Could not send OTP.');
+      toast(err.message || 'Could not send OTP.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -127,12 +224,18 @@ function AuthPageInner() {
 
   const handleVerifyOtp = async (e) => {
     e.preventDefault();
+    setSecurityAlert('');
     setSubmitting(true);
     try {
       await verifyPasswordResetOtp(resetEmail, otpCode);
-      toast('OTP verified! Now set your new password.', 'success');
+      toast('OTP verified! Now set your strong new password.', 'success');
       setView('forgot_new_password');
     } catch (err) {
+      if (err.locked && err.retryAfter) {
+        setLockoutTimer(err.retryAfter);
+      }
+      setOtpCode('');
+      setSecurityAlert(err.message || 'Invalid or expired OTP code.');
       toast(err.message || 'Invalid or expired OTP code.', 'error');
     } finally {
       setSubmitting(false);
@@ -141,24 +244,29 @@ function AuthPageInner() {
 
   const handleResetPassword = async (e) => {
     e.preventDefault();
-    if (newPassword.length < 8) {
-      toast('New password must be at least 8 characters.', 'error');
+    setSecurityAlert('');
+    const strength = evaluatePasswordStrength(newPassword, resetEmail);
+    if (!strength.isValid) {
+      setSecurityAlert(strength.error);
+      toast(strength.error, 'error');
       return;
     }
     if (newPassword !== confirmPassword) {
+      setSecurityAlert('Passwords do not match.');
       toast('Passwords do not match.', 'error');
       return;
     }
     setSubmitting(true);
     try {
-      const updatedUser = await updatePassword(newPassword);
-      toast('Password updated successfully!', 'success');
+      const updatedUser = await updatePassword(newPassword, resetEmail);
+      toast('Password updated! Other active sessions were signed out for safety.', 'success');
       setNewPassword('');
       setConfirmPassword('');
       setOtpCode('');
       redirectForRole(updatedUser?.role || 'user');
     } catch (err) {
-      toast(err.message || 'Could not update password. Please restart OTP flow.', 'error');
+      setSecurityAlert(err.message || 'Could not update password.');
+      toast(err.message || 'Could not update password.', 'error');
     } finally {
       setSubmitting(false);
     }
@@ -167,6 +275,7 @@ function AuthPageInner() {
   const handleBackToSignIn = () => {
     clearPasswordRecovery();
     setView('signin');
+    setSecurityAlert('');
     setOtpCode('');
     setNewPassword('');
     setConfirmPassword('');
@@ -182,7 +291,7 @@ function AuthPageInner() {
 
   return (
     <div className="flex-1 bg-slate-50 py-12 px-4 sm:px-6 flex items-center justify-center">
-      <div className="w-full max-w-md space-y-6">
+      <div className="w-full max-w-md space-y-5">
         <div className="text-center space-y-2">
           <Link href="/" className="inline-flex items-center gap-2 mb-1">
             <div className="w-10 h-10 rounded-xl bg-[#0f2942] text-white flex items-center justify-center shadow-sm">
@@ -201,16 +310,16 @@ function AuthPageInner() {
               ? 'Forgot your password?'
               : view === 'forgot_otp'
               ? 'Enter Gmail OTP code'
-              : 'Set a new password'}
+              : 'Set a strong new password'}
           </h1>
           <p className="text-sm text-slate-500">
             {view === 'forgot_email'
-              ? 'Enter your registered Gmail address and we will send a 6-digit OTP.'
+              ? 'Enter your registered Gmail address to receive a single-use 6-digit OTP.'
               : view === 'forgot_otp'
-              ? `We sent a 6-digit recovery OTP to ${resetEmail || 'your email'}.`
+              ? `Enter the 6-digit encrypted OTP sent to ${resetEmail || 'your email'}.`
               : view === 'forgot_new_password'
-              ? 'Choose a strong password with at least 8 characters.'
-              : 'Manage PG listings, track tenant inquiries, or verify manual listing fees.'}
+              ? 'All other active sessions will be signed out once updated.'
+              : 'Protected with bcrypt encryption, hashed OTPs, and brute-force lockout.'}
           </p>
         </div>
 
@@ -251,12 +360,25 @@ function AuthPageInner() {
 
         {/* Main Card */}
         <div className="rounded-3xl bg-white border border-slate-200 shadow-xl shadow-slate-200/60 p-6 space-y-5">
+          {securityAlert && (
+            <div className="flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-700">
+              <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>
+                {securityAlert}
+                {lockoutTimer > 0 && ` (${Math.floor(lockoutTimer / 60)}m ${lockoutTimer % 60}s)`}
+              </span>
+            </div>
+          )}
+
           {!isForgotFlow ? (
             <>
               <div className="grid grid-cols-2 bg-slate-100 p-1 rounded-xl">
                 <button
                   type="button"
-                  onClick={() => setView('signin')}
+                  onClick={() => {
+                    setSecurityAlert('');
+                    setView('signin');
+                  }}
                   className={`py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
                     view === 'signin' ? 'bg-white text-[#0f2942] shadow-sm' : 'text-slate-500'
                   }`}
@@ -265,7 +387,10 @@ function AuthPageInner() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setView('signup')}
+                  onClick={() => {
+                    setSecurityAlert('');
+                    setView('signup');
+                  }}
                   className={`py-2 rounded-lg text-sm font-bold transition cursor-pointer ${
                     view === 'signup' ? 'bg-white text-[#0f2942] shadow-sm' : 'text-slate-500'
                   }`}
@@ -318,6 +443,7 @@ function AuthPageInner() {
                   type="email"
                   required
                   autoComplete="email"
+                  spellCheck={false}
                   value={form.email}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   placeholder="Email address (e.g., name@gmail.com)"
@@ -328,6 +454,7 @@ function AuthPageInner() {
                   <input
                     type={showPassword ? 'text' : 'password'}
                     required
+                    spellCheck={false}
                     autoComplete={view === 'signin' ? 'current-password' : 'new-password'}
                     value={form.password}
                     onChange={(e) => setForm({ ...form, password: e.target.value })}
@@ -344,11 +471,28 @@ function AuthPageInner() {
                   </button>
                 </div>
 
+                {view === 'signup' && (
+                  <>
+                    <PasswordStrengthMeter password={form.password} email={form.email} />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      spellCheck={false}
+                      autoComplete="new-password"
+                      value={form.confirmPassword}
+                      onChange={(e) => setForm({ ...form, confirmPassword: e.target.value })}
+                      placeholder="Confirm Password"
+                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 focus:border-[#0d9488]"
+                    />
+                  </>
+                )}
+
                 {view === 'signin' && (
                   <div className="flex justify-end">
                     <button
                       type="button"
                       onClick={() => {
+                        setSecurityAlert('');
                         setResetEmail(form.email || '');
                         setView('forgot_email');
                       }}
@@ -373,7 +517,6 @@ function AuthPageInner() {
               </form>
             </>
           ) : (
-            /* 3-Step Forgot Password with Gmail OTP */
             <div className="space-y-5">
               {/* Step Indicator */}
               <div className="flex items-center justify-between text-[11px] font-bold">
@@ -411,6 +554,7 @@ function AuthPageInner() {
                         type="email"
                         required
                         autoComplete="email"
+                        spellCheck={false}
                         value={resetEmail}
                         onChange={(e) => setResetEmail(e.target.value)}
                         placeholder="you@gmail.com"
@@ -421,7 +565,7 @@ function AuthPageInner() {
 
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || lockoutTimer > 0}
                     className="w-full py-3 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] disabled:opacity-60 text-white text-sm font-bold shadow-sm transition cursor-pointer"
                   >
                     {submitting ? 'Sending OTP…' : 'Send 6-Digit OTP to Gmail'}
@@ -440,6 +584,8 @@ function AuthPageInner() {
                       <input
                         type="text"
                         inputMode="numeric"
+                        autoComplete="one-time-code"
+                        spellCheck={false}
                         maxLength={8}
                         required
                         value={otpCode}
@@ -449,13 +595,13 @@ function AuthPageInner() {
                       />
                     </div>
                     <p className="text-[11px] text-slate-500">
-                      Check your Gmail inbox (and Spam/Promotions folder) for the 6-digit code.
+                      Single-use encrypted code. Locked for 15 min after 5 invalid attempts.
                     </p>
                   </div>
 
                   <button
                     type="submit"
-                    disabled={submitting || otpCode.length < 6}
+                    disabled={submitting || otpCode.length < 6 || lockoutTimer > 0}
                     className="w-full py-3 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] disabled:opacity-60 text-white text-sm font-bold shadow-sm transition cursor-pointer"
                   >
                     {submitting ? 'Verifying OTP…' : 'Verify OTP'}
@@ -464,14 +610,17 @@ function AuthPageInner() {
                   <div className="flex items-center justify-between text-xs pt-1">
                     <button
                       type="button"
-                      onClick={() => setView('forgot_email')}
+                      onClick={() => {
+                        setSecurityAlert('');
+                        setView('forgot_email');
+                      }}
                       className="text-slate-500 hover:text-[#0f2942] font-semibold cursor-pointer"
                     >
                       Change email
                     </button>
                     <button
                       type="button"
-                      disabled={resendTimer > 0 || submitting}
+                      disabled={resendTimer > 0 || submitting || lockoutTimer > 0}
                       onClick={() => handleSendOtp()}
                       className="inline-flex items-center gap-1 font-semibold text-[#0d9488] hover:underline disabled:text-slate-400 disabled:no-underline cursor-pointer"
                     >
@@ -494,10 +643,11 @@ function AuthPageInner() {
                         type={showPassword ? 'text' : 'password'}
                         required
                         minLength={8}
+                        spellCheck={false}
                         autoComplete="new-password"
                         value={newPassword}
                         onChange={(e) => setNewPassword(e.target.value)}
-                        placeholder="At least 8 characters"
+                        placeholder="Min 8 chars, upper, lower, number, symbol"
                         className="w-full rounded-xl border border-slate-200 pl-10 pr-10 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 focus:border-[#0d9488]"
                       />
                       <button
@@ -511,6 +661,8 @@ function AuthPageInner() {
                     </div>
                   </div>
 
+                  <PasswordStrengthMeter password={newPassword} email={resetEmail} />
+
                   <div className="space-y-1">
                     <label className="block text-xs font-semibold text-slate-700">
                       Confirm New Password
@@ -521,6 +673,7 @@ function AuthPageInner() {
                         type={showPassword ? 'text' : 'password'}
                         required
                         minLength={8}
+                        spellCheck={false}
                         autoComplete="new-password"
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
@@ -535,7 +688,7 @@ function AuthPageInner() {
                     disabled={submitting}
                     className="w-full py-3 rounded-xl bg-[#0f2942] hover:bg-[#0d9488] disabled:opacity-60 text-white text-sm font-bold shadow-sm transition cursor-pointer"
                   >
-                    {submitting ? 'Updating Password…' : 'Update Password & Continue'}
+                    {submitting ? 'Updating Password…' : 'Update Password & Sign Out Other Devices'}
                   </button>
                 </form>
               )}
@@ -550,6 +703,12 @@ function AuthPageInner() {
               </button>
             </div>
           )}
+
+          {/* Security badge footer */}
+          <div className="flex items-center justify-center gap-1.5 pt-2 border-t border-slate-100 text-[11px] text-slate-400 font-medium">
+            <ShieldCheck className="w-3.5 h-3.5 text-[#0d9488]" />
+            <span>bcrypt Password Hashing · Single-Use Hashed OTP · Brute-Force Lockout</span>
+          </div>
         </div>
       </div>
     </div>

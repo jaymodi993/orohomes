@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { getSupabaseClient, isSupabaseClientConfigured } from '@/lib/supabase';
+import { evaluatePasswordStrength } from '@/lib/passwordPolicy';
 
 const DEMO_STORAGE_KEY = 'orohomes_demo_user';
 
@@ -115,10 +116,10 @@ export function AuthProvider({ children }) {
       if (isSupabaseMode) {
         const supabase = getSupabaseClient();
         const { data, error } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           password,
         });
-        if (error) throw error;
+        if (error) throw new Error('Invalid email or password.');
         return await loadSupabaseProfile(data.user);
       }
 
@@ -139,11 +140,16 @@ export function AuthProvider({ children }) {
 
   const signUp = useCallback(
     async ({ name, email, phone, password, role = 'owner' }) => {
+      const strength = evaluatePasswordStrength(password, email);
+      if (!strength.isValid) {
+        throw new Error(strength.error || 'Please choose a stronger password.');
+      }
+
       const safeRole = role === 'owner' ? 'owner' : 'user';
       if (isSupabaseMode) {
         const supabase = getSupabaseClient();
         const { data, error } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: email.trim().toLowerCase(),
           password,
           options: {
             data: { name: name.trim(), phone: phone.trim(), requested_role: safeRole },
@@ -170,55 +176,67 @@ export function AuthProvider({ children }) {
     [isSupabaseMode, loadSupabaseProfile]
   );
 
-  const sendPasswordResetOtp = useCallback(
-    async (email) => {
-      const cleanEmail = String(email || '').trim().toLowerCase();
-      if (!cleanEmail) throw new Error('Please enter your email address.');
-      if (!isSupabaseMode) {
-        throw new Error('Password reset OTP requires Supabase Auth to be connected.');
-      }
-      const supabase = getSupabaseClient();
-      const redirectTo =
-        typeof window !== 'undefined' ? `${window.location.origin}/auth?mode=reset` : undefined;
-      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-        redirectTo,
-      });
-      if (error) throw error;
-      return { email: cleanEmail };
-    },
-    [isSupabaseMode]
-  );
+  // Server-guarded OTP request (rate-limited + anti-enumeration)
+  const sendPasswordResetOtp = useCallback(async (email) => {
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const res = await fetch('/api/auth/reset-otp', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: cleanEmail }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const err = new Error(data.error || 'Unable to send OTP.');
+      err.status = res.status;
+      err.retryAfter = data.retryAfter || 0;
+      throw err;
+    }
+    return data;
+  }, []);
 
+  // Server-guarded OTP verification (brute-force lockout after 5 invalid guesses)
   const verifyPasswordResetOtp = useCallback(
     async (email, token) => {
       const cleanEmail = String(email || '').trim().toLowerCase();
       const cleanToken = String(token || '').replace(/\D/g, '').trim();
-      if (cleanToken.length < 6) {
-        throw new Error('Please enter the 6-digit OTP code from your email.');
-      }
-      if (!isSupabaseMode) {
-        throw new Error('Password reset OTP requires Supabase Auth to be connected.');
-      }
-      const supabase = getSupabaseClient();
-      const { data, error } = await supabase.auth.verifyOtp({
-        email: cleanEmail,
-        token: cleanToken,
-        type: 'recovery',
+      const res = await fetch('/api/auth/verify-otp', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: cleanEmail, token: cleanToken }),
       });
-      if (error) throw error;
-      setPasswordRecoveryActive(true);
-      if (data?.user) {
-        await loadSupabaseProfile(data.user);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const err = new Error(data.error || 'Invalid or expired OTP.');
+        err.status = res.status;
+        err.locked = Boolean(data.locked);
+        err.attemptsLeft = data.attemptsLeft;
+        err.retryAfter = data.retryAfter || 0;
+        throw err;
+      }
+
+      if (isSupabaseMode && data?.session?.access_token) {
+        const supabase = getSupabaseClient();
+        const { data: sessionData, error } = await supabase.auth.setSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token,
+        });
+        if (error) throw error;
+        setPasswordRecoveryActive(true);
+        if (sessionData?.user) {
+          await loadSupabaseProfile(sessionData.user);
+        }
       }
       return data;
     },
     [isSupabaseMode, loadSupabaseProfile]
   );
 
+  // Strong password update + revoke all other active sessions
   const updatePassword = useCallback(
-    async (newPassword) => {
-      if (!newPassword || newPassword.length < 8) {
-        throw new Error('Password must be at least 8 characters long.');
+    async (newPassword, email = '') => {
+      const strength = evaluatePasswordStrength(newPassword, email || user?.email || '');
+      if (!strength.isValid) {
+        throw new Error(strength.error || 'Please choose a stronger password.');
       }
       if (!isSupabaseMode) {
         throw new Error('Password update requires Supabase Auth to be connected.');
@@ -228,13 +246,21 @@ export function AuthProvider({ children }) {
         password: newPassword,
       });
       if (error) throw error;
+
+      // Revoke all other active sessions on password reset to kick out any attacker
+      try {
+        await supabase.auth.signOut({ scope: 'others' });
+      } catch {
+        // non-blocking
+      }
+
       setPasswordRecoveryActive(false);
       if (data?.user) {
         return await loadSupabaseProfile(data.user);
       }
       return null;
     },
-    [isSupabaseMode, loadSupabaseProfile]
+    [isSupabaseMode, loadSupabaseProfile, user?.email]
   );
 
   const clearPasswordRecovery = useCallback(() => {

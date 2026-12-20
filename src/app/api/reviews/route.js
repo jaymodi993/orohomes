@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createReview, listReviews, toggleReviewVisibility } from '@/lib/dataStore';
 import { getRequestUser, isAdminUser } from '@/lib/auth';
+import { checkRateLimit, getClientIp, hashIdentifier } from '@/lib/security';
 
 export async function GET(request) {
   try {
@@ -21,6 +22,15 @@ export async function GET(request) {
 
 export async function POST(request) {
   try {
+    const ipKey = `rev:${hashIdentifier(getClientIp(request))}`;
+    const limit = checkRateLimit(ipKey, { maxRequests: 5, windowMs: 10 * 60 * 1000 });
+    if (!limit.allowed) {
+      return NextResponse.json(
+        { error: `Too many reviews submitted. Please try again in ${limit.retryAfterSec}s.` },
+        { status: 429, headers: { 'Retry-After': String(limit.retryAfterSec) } }
+      );
+    }
+
     const body = await request.json();
     const { pg_id, user_name, rating, comment } = body || {};
 
