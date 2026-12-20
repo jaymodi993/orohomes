@@ -1,0 +1,446 @@
+// Rich realistic seed data used in local demo fallback mode (when Supabase env vars are not yet connected)
+// Mirrors the exact OroHomes v2.0 PostgreSQL schema.
+
+const NOW = new Date();
+const daysAgo = (days) => new Date(NOW.getTime() - days * 86400000).toISOString();
+const daysFromNow = (days) => {
+  const d = new Date(NOW.getTime() + days * 86400000);
+  return d.toISOString().slice(0, 10);
+};
+
+export function createSeedState() {
+  const users = [
+    {
+      id: '11111111-1111-4111-8111-111111111101',
+      name: 'OroHomes Admin',
+      email: 'admin@orohomes.in',
+      phone: '+91 98450 00001',
+      role: 'admin',
+      created_at: daysAgo(90),
+    },
+    {
+      id: '11111111-1111-4111-8111-111111111102',
+      name: 'Rajesh Nair',
+      email: 'rajesh@orohomes.in',
+      phone: '+91 98451 23456',
+      role: 'owner',
+      created_at: daysAgo(60),
+    },
+    {
+      id: '11111111-1111-4111-8111-111111111103',
+      name: 'Ananya Reddy',
+      email: 'ananya@orohomes.in',
+      phone: '+91 98800 54321',
+      role: 'owner',
+      created_at: daysAgo(45),
+    },
+    {
+      id: '11111111-1111-4111-8111-111111111104',
+      name: 'Vikram Deshmukh',
+      email: 'vikram@orohomes.in',
+      phone: '+91 97654 11223',
+      role: 'owner',
+      created_at: daysAgo(20),
+    },
+    {
+      id: '11111111-1111-4111-8111-111111111105',
+      name: 'Priya Sharma',
+      email: 'priya.tenant@gmail.com',
+      phone: '+91 99001 77889',
+      role: 'user',
+      created_at: daysAgo(12),
+    },
+  ];
+
+  const pg_listings = [
+    {
+      id: 'pg-001',
+      owner_id: '11111111-1111-4111-8111-111111111102',
+      name: 'Olive Grove Co-Living Koramangala',
+      slug: 'olive-grove-co-living-koramangala',
+      description:
+        'Bright, professionally managed co-ed PG steps away from Sony World Signal, cafes, and startup offices. Features high-speed 300 Mbps fiber Wi-Fi, chef-prepared South & North Indian meals, rooftop lounge, and zero-brokerage onboarding.',
+      gender_type: 'co-ed',
+      address: '4th Block, 80 Feet Road, Near Sony World Signal, Koramangala',
+      city: 'Bengaluru',
+      area: 'Koramangala',
+      latitude: 12.9352,
+      longitude: 77.6245,
+      contact_phone: '+91 98451 23456',
+      contact_email: 'stay@olivegrovepg.in',
+      website_url: 'https://olivegrovepg.in',
+      social_links: {
+        instagram: 'https://instagram.com/olivegrovepg',
+        facebook: 'https://facebook.com/olivegrovepg',
+      },
+      facilities: ['Wi-Fi', 'AC', 'Food', 'Laundry', 'Power Backup', 'CCTV', 'Housekeeping', 'Gym', 'Study Desk', 'Lift'],
+      listing_status: 'live',
+      created_by_admin: true,
+      created_at: daysAgo(52),
+      updated_at: daysAgo(2),
+    },
+    {
+      id: 'pg-002',
+      owner_id: '11111111-1111-4111-8111-111111111103',
+      name: 'Saffron Nest Girls Residency',
+      slug: 'saffron-nest-girls-residency-indiranagar',
+      description:
+        'Safe, sunlit residence for working women and students, 400m from Indiranagar Metro Station. Biometric entry, home-style meals included twice daily, serene balcony rooms, and 24x7 caretaker support.',
+      gender_type: 'girls',
+      address: '12th Main Road, HAL 2nd Stage, Indiranagar',
+      city: 'Bengaluru',
+      area: 'Indiranagar',
+      latitude: 12.9716,
+      longitude: 77.6412,
+      contact_phone: '+91 98800 54321',
+      contact_email: 'hello@saffronnest.in',
+      website_url: 'https://saffronnest.in',
+      social_links: {
+        instagram: 'https://instagram.com/saffronnestpg',
+      },
+      facilities: ['Wi-Fi', 'AC', 'Food', 'Laundry', 'CCTV', 'Biometric Access', 'Housekeeping', 'RO Water', 'Balcony'],
+      listing_status: 'live',
+      created_by_admin: false,
+      created_at: daysAgo(40),
+      updated_at: daysAgo(5),
+    },
+    {
+      id: 'pg-003',
+      owner_id: '11111111-1111-4111-8111-111111111102',
+      name: 'Bluebell Boys PG HSR Sector 2',
+      slug: 'bluebell-boys-pg-hsr-sector-2',
+      description:
+        'Quiet, well-ventilated boys PG overlooking a tree-lined park in HSR Layout Sector 2. Walking distance to Agara Lake, tech parks, and gyms with reliable DG backup and hygienic North & South meals.',
+      gender_type: 'boys',
+      address: '27th Main Road, Sector 2, HSR Layout',
+      city: 'Bengaluru',
+      area: 'HSR Layout',
+      latitude: 12.9121,
+      longitude: 77.6446,
+      contact_phone: '+91 98451 23456',
+      contact_email: 'bluebellhsr@gmail.com',
+      website_url: '',
+      social_links: {
+        instagram: 'https://instagram.com/bluebellhsr',
+      },
+      facilities: ['Wi-Fi', 'Food', 'Laundry', 'Power Backup', 'Parking', 'CCTV', 'RO Water', 'Attached Bath'],
+      listing_status: 'live',
+      created_by_admin: false,
+      created_at: daysAgo(35),
+      updated_at: daysAgo(4),
+    },
+    {
+      id: 'pg-004',
+      owner_id: '11111111-1111-4111-8111-111111111103',
+      name: 'Cedar Park Studios BTM',
+      slug: 'cedar-park-studios-btm',
+      description:
+        'Modern budget-friendly co-living right off Outer Ring Road in BTM 2nd Stage. Great connectivity to Silk Board, Electronic City, and Koramangala with flexible deposit terms and self-cooking pantry.',
+      gender_type: 'co-ed',
+      address: '16th Main Road, BTM Layout 2nd Stage',
+      city: 'Bengaluru',
+      area: 'BTM Layout',
+      latitude: 12.9166,
+      longitude: 77.6101,
+      contact_phone: '+91 98800 54321',
+      contact_email: 'cedarpark.btm@gmail.com',
+      website_url: 'https://cedarparkstays.in',
+      social_links: {},
+      facilities: ['Wi-Fi', 'Laundry', 'Power Backup', 'CCTV', 'Housekeeping', 'Fridge', 'Lift', 'RO Water'],
+      listing_status: 'live',
+      created_by_admin: false,
+      created_at: daysAgo(28),
+      updated_at: daysAgo(3),
+    },
+    {
+      id: 'pg-005',
+      owner_id: '11111111-1111-4111-8111-111111111102',
+      name: 'Willow Creek Men’s Stay Bellandur',
+      slug: 'willow-creek-mens-stay-bellandur',
+      description:
+        'Designed for software engineers working at Ecospace, Embassy TechVillage, and RMZ Ecoworld. Ergonomic study desks, silent work pods, and weekend housekeeping included.',
+      gender_type: 'boys',
+      address: 'Green Glen Layout, Near Ecospace, Bellandur',
+      city: 'Bengaluru',
+      area: 'Bellandur',
+      latitude: 12.926,
+      longitude: 77.6762,
+      contact_phone: '+91 98451 23456',
+      contact_email: 'willowcreek@orohomes.in',
+      website_url: '',
+      social_links: {},
+      facilities: ['Wi-Fi', 'AC', 'Food', 'Power Backup', 'Parking', 'Gym', 'Study Desk', 'Attached Bath'],
+      listing_status: 'live',
+      created_by_admin: true,
+      created_at: daysAgo(24),
+      updated_at: daysAgo(1),
+    },
+    {
+      id: 'pg-006',
+      owner_id: '11111111-1111-4111-8111-111111111104',
+      name: 'Terracotta Luxe Girls PG Viman Nagar',
+      slug: 'terracotta-luxe-girls-pg-viman-nagar',
+      description:
+        'Boutique women’s PG 5 minutes from Phoenix Marketcity and Symbiosis campus. Aesthetic minimalist interiors, nutritious breakfast & dinner, and biometric security.',
+      gender_type: 'girls',
+      address: 'Lane 4, Clover Park, Viman Nagar',
+      city: 'Pune',
+      area: 'Viman Nagar',
+      latitude: 18.5679,
+      longitude: 73.9143,
+      contact_phone: '+91 97654 11223',
+      contact_email: 'stay@terracottapg.in',
+      website_url: 'https://terracottapg.in',
+      social_links: { instagram: 'https://instagram.com/terracottapg' },
+      facilities: ['Wi-Fi', 'AC', 'Food', 'Laundry', 'Biometric Access', 'CCTV', 'Housekeeping', 'Balcony'],
+      listing_status: 'live',
+      created_by_admin: false,
+      created_at: daysAgo(18),
+      updated_at: daysAgo(2),
+    },
+    {
+      id: 'pg-007',
+      owner_id: '11111111-1111-4111-8111-111111111104',
+      name: 'Horizon Hive Co-Living Gachibowli',
+      slug: 'horizon-hive-co-living-gachibowli',
+      description:
+        'Spacious co-living residence near DLF Cyber City and Financial District. High ceilings, dedicated WFH desks, rooftop seating, and zero hidden electricity markups.',
+      gender_type: 'co-ed',
+      address: 'Telecom Nagar, Near DLF Gate 2, Gachibowli',
+      city: 'Hyderabad',
+      area: 'Gachibowli',
+      latitude: 17.4435,
+      longitude: 78.3772,
+      contact_phone: '+91 97654 11223',
+      contact_email: 'horizonhive@gmail.com',
+      website_url: '',
+      social_links: { facebook: 'https://facebook.com/horizonhivehyd' },
+      facilities: ['Wi-Fi', 'AC', 'Food', 'Laundry', 'Power Backup', 'Parking', 'Lift', 'Gym', 'CCTV'],
+      listing_status: 'live',
+      created_by_admin: false,
+      created_at: daysAgo(15),
+      updated_at: daysAgo(1),
+    },
+    {
+      id: 'pg-008',
+      owner_id: '11111111-1111-4111-8111-111111111103',
+      name: 'Maple Leaf Scholars PG North Campus',
+      slug: 'maple-leaf-scholars-pg-north-campus',
+      description:
+        'Trusted student residence near Kamla Nagar Market and DU North Campus colleges. Strict study-friendly atmosphere, unlimited RO water, and freshly cooked homestyle meals.',
+      gender_type: 'girls',
+      address: 'Block E, Kamla Nagar, Near Hansraj College',
+      city: 'Delhi NCR',
+      area: 'North Campus',
+      latitude: 28.6814,
+      longitude: 77.2044,
+      contact_phone: '+91 98800 54321',
+      contact_email: 'mapleleaf.du@gmail.com',
+      website_url: '',
+      social_links: {},
+      facilities: ['Wi-Fi', 'AC', 'Food', 'Laundry', 'CCTV', 'Study Desk', 'RO Water', 'Power Backup'],
+      listing_status: 'live',
+      created_by_admin: false,
+      created_at: daysAgo(11),
+      updated_at: daysAgo(1),
+    },
+    // Pending Approval listings (for Admin Panel demo)
+    {
+      id: 'pg-009',
+      owner_id: '11111111-1111-4111-8111-111111111102',
+      name: 'Fernwood Heights PG Jayanagar',
+      slug: 'fernwood-heights-pg-jayanagar',
+      description:
+        'Newly renovated heritage-street PG near Jayanagar 4th Block Shopping Complex. Quiet neighborhood, spacious sunlit balconies, and homemade South Indian breakfast.',
+      gender_type: 'co-ed',
+      address: '9th Main, 4th Block, Jayanagar',
+      city: 'Bengaluru',
+      area: 'Jayanagar',
+      latitude: 12.925,
+      longitude: 77.5938,
+      contact_phone: '+91 98451 23456',
+      contact_email: 'fernwoodjayanagar@gmail.com',
+      website_url: 'https://fernwoodheights.in',
+      social_links: { instagram: 'https://instagram.com/fernwoodpg' },
+      facilities: ['Wi-Fi', 'AC', 'Food', 'Laundry', 'CCTV', 'Balcony', 'Housekeeping'],
+      listing_status: 'pending_approval',
+      created_by_admin: false,
+      created_at: daysAgo(2),
+      updated_at: daysAgo(1),
+    },
+    {
+      id: 'pg-010',
+      owner_id: '11111111-1111-4111-8111-111111111104',
+      name: 'Pebble Stone Boys PG Hinjewadi Phase 1',
+      slug: 'pebble-stone-boys-pg-hinjewadi-phase-1',
+      description:
+        'Affordable, hygienic stay for IT professionals near Infosys Circle in Hinjewadi Phase 1. Covered two-wheeler parking, high-speed internet, and daily housekeeping.',
+      gender_type: 'boys',
+      address: 'Near Shivaji Chowk, Hinjewadi Phase 1',
+      city: 'Pune',
+      area: 'Hinjewadi',
+      latitude: 18.5913,
+      longitude: 73.7389,
+      contact_phone: '+91 97654 11223',
+      contact_email: 'pebblestonepg@gmail.com',
+      website_url: '',
+      social_links: {},
+      facilities: ['Wi-Fi', 'Food', 'Laundry', 'Parking', 'Power Backup', 'RO Water', 'CCTV'],
+      listing_status: 'pending_approval',
+      created_by_admin: false,
+      created_at: daysAgo(1),
+      updated_at: daysAgo(1),
+    },
+  ];
+
+  const pg_photos = [
+    // pg-001
+    { id: 'ph-001', pg_id: 'pg-001', url: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    { id: 'ph-002', pg_id: 'pg-001', url: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 1 },
+    { id: 'ph-003', pg_id: 'pg-001', url: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 2 },
+    { id: 'ph-004', pg_id: 'pg-001', url: 'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 3 },
+    { id: 'ph-005', pg_id: 'pg-001', url: 'https://images.unsplash.com/photo-1560185127-6ed189bf02f4?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 4 },
+    // pg-002
+    { id: 'ph-006', pg_id: 'pg-002', url: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    { id: 'ph-007', pg_id: 'pg-002', url: 'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 1 },
+    { id: 'ph-008', pg_id: 'pg-002', url: 'https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 2 },
+    { id: 'ph-009', pg_id: 'pg-002', url: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 3 },
+    // pg-003
+    { id: 'ph-010', pg_id: 'pg-003', url: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    { id: 'ph-011', pg_id: 'pg-003', url: 'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 1 },
+    { id: 'ph-012', pg_id: 'pg-003', url: 'https://images.unsplash.com/photo-1505691938895-1758d7feb511?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 2 },
+    // pg-004
+    { id: 'ph-013', pg_id: 'pg-004', url: 'https://images.unsplash.com/photo-1502672023488-70e25813eb80?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    { id: 'ph-014', pg_id: 'pg-004', url: 'https://images.unsplash.com/photo-1536376072261-38c75010e6c9?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 1 },
+    // pg-005
+    { id: 'ph-015', pg_id: 'pg-005', url: 'https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    { id: 'ph-016', pg_id: 'pg-005', url: 'https://images.unsplash.com/photo-1505693314120-0d443867891c?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 1 },
+    // pg-006
+    { id: 'ph-017', pg_id: 'pg-006', url: 'https://images.unsplash.com/photo-1617104678098-de229db51175?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    { id: 'ph-018', pg_id: 'pg-006', url: 'https://images.unsplash.com/photo-1615874959474-d609969a20ed?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 1 },
+    // pg-007
+    { id: 'ph-019', pg_id: 'pg-007', url: 'https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    { id: 'ph-020', pg_id: 'pg-007', url: 'https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=1200&q=80', is_cover: false, sort_order: 1 },
+    // pg-008
+    { id: 'ph-021', pg_id: 'pg-008', url: 'https://images.unsplash.com/photo-1505691723518-36a5ac3be353?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    // pg-009
+    { id: 'ph-022', pg_id: 'pg-009', url: 'https://images.unsplash.com/photo-1512918728675-ed5a9ecdebfd?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+    // pg-010
+    { id: 'ph-023', pg_id: 'pg-010', url: 'https://images.unsplash.com/photo-1560185007-cde436f6a4d0?auto=format&fit=crop&w=1200&q=80', is_cover: true, sort_order: 0 },
+  ];
+
+  const room_types = [
+    // pg-001
+    { id: 'rm-001', pg_id: 'pg-001', title: 'Single Private Studio AC', sharing_count: 1, is_ac: true, monthly_rent: 18500, security_deposit: 30000, available_beds: 2, photo_url: 'https://images.unsplash.com/photo-1505693416388-ac5ce068fe85?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-002', pg_id: 'pg-001', title: '2-Sharing Deluxe AC', sharing_count: 2, is_ac: true, monthly_rent: 11500, security_deposit: 20000, available_beds: 4, photo_url: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-003', pg_id: 'pg-001', title: '3-Sharing Standard Non-AC', sharing_count: 3, is_ac: false, monthly_rent: 8500, security_deposit: 15000, available_beds: 5, photo_url: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=900&q=80' },
+    // pg-002
+    { id: 'rm-004', pg_id: 'pg-002', title: 'Single Executive AC', sharing_count: 1, is_ac: true, monthly_rent: 19500, security_deposit: 35000, available_beds: 1, photo_url: 'https://images.unsplash.com/photo-1616594039964-ae9021a400a0?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-005', pg_id: 'pg-002', title: '2-Sharing Balcony AC', sharing_count: 2, is_ac: true, monthly_rent: 12800, security_deposit: 22000, available_beds: 3, photo_url: 'https://images.unsplash.com/photo-1540518614846-7eded433c457?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-006', pg_id: 'pg-002', title: '3-Sharing Garden View', sharing_count: 3, is_ac: false, monthly_rent: 9200, security_deposit: 15000, available_beds: 2, photo_url: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80' },
+    // pg-003
+    { id: 'rm-007', pg_id: 'pg-003', title: 'Single Cozy Non-AC', sharing_count: 1, is_ac: false, monthly_rent: 14000, security_deposit: 20000, available_beds: 1, photo_url: 'https://images.unsplash.com/photo-1598928506311-c55ded91a20c?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-008', pg_id: 'pg-003', title: '2-Sharing Park View', sharing_count: 2, is_ac: false, monthly_rent: 9200, security_deposit: 15000, available_beds: 2, photo_url: 'https://images.unsplash.com/photo-1505691938895-1758d7feb511?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-009', pg_id: 'pg-003', title: '3-Sharing Economy', sharing_count: 3, is_ac: false, monthly_rent: 7200, security_deposit: 12000, available_beds: 6, photo_url: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=900&q=80' },
+    // pg-004
+    { id: 'rm-010', pg_id: 'pg-004', title: '2-Sharing Comfort', sharing_count: 2, is_ac: false, monthly_rent: 8200, security_deposit: 14000, available_beds: 4, photo_url: 'https://images.unsplash.com/photo-1536376072261-38c75010e6c9?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-011', pg_id: 'pg-004', title: '3-Sharing Budget', sharing_count: 3, is_ac: false, monthly_rent: 6400, security_deposit: 10000, available_beds: 5, photo_url: 'https://images.unsplash.com/photo-1502672023488-70e25813eb80?auto=format&fit=crop&w=900&q=80' },
+    // pg-005
+    { id: 'rm-012', pg_id: 'pg-005', title: 'Single WFH Suite AC', sharing_count: 1, is_ac: true, monthly_rent: 17500, security_deposit: 30000, available_beds: 2, photo_url: 'https://images.unsplash.com/photo-1505693314120-0d443867891c?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-013', pg_id: 'pg-005', title: '2-Sharing Executive AC', sharing_count: 2, is_ac: true, monthly_rent: 10800, security_deposit: 18000, available_beds: 3, photo_url: 'https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80' },
+    // pg-006
+    { id: 'rm-014', pg_id: 'pg-006', title: 'Single Boutique AC', sharing_count: 1, is_ac: true, monthly_rent: 16500, security_deposit: 25000, available_beds: 1, photo_url: 'https://images.unsplash.com/photo-1615874959474-d609969a20ed?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-015', pg_id: 'pg-006', title: '2-Sharing Pastel AC', sharing_count: 2, is_ac: true, monthly_rent: 10500, security_deposit: 18000, available_beds: 4, photo_url: 'https://images.unsplash.com/photo-1617104678098-de229db51175?auto=format&fit=crop&w=900&q=80' },
+    // pg-007
+    { id: 'rm-016', pg_id: 'pg-007', title: 'Single Smart Studio AC', sharing_count: 1, is_ac: true, monthly_rent: 15800, security_deposit: 25000, available_beds: 2, photo_url: 'https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-017', pg_id: 'pg-007', title: '2-Sharing Modern AC', sharing_count: 2, is_ac: true, monthly_rent: 9500, security_deposit: 16000, available_beds: 5, photo_url: 'https://images.unsplash.com/photo-1484154218962-a197022b5858?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-018', pg_id: 'pg-007', title: '4-Sharing Saver', sharing_count: 4, is_ac: false, monthly_rent: 6900, security_deposit: 10000, available_beds: 4, photo_url: 'https://images.unsplash.com/photo-1505691723518-36a5ac3be353?auto=format&fit=crop&w=900&q=80' },
+    // pg-008
+    { id: 'rm-019', pg_id: 'pg-008', title: '2-Sharing Scholar AC', sharing_count: 2, is_ac: true, monthly_rent: 11200, security_deposit: 15000, available_beds: 2, photo_url: 'https://images.unsplash.com/photo-1505691723518-36a5ac3be353?auto=format&fit=crop&w=900&q=80' },
+    { id: 'rm-020', pg_id: 'pg-008', title: '3-Sharing Student AC', sharing_count: 3, is_ac: true, monthly_rent: 8900, security_deposit: 12000, available_beds: 3, photo_url: 'https://images.unsplash.com/photo-1555854877-bab0e564b8d5?auto=format&fit=crop&w=900&q=80' },
+    // pg-009 (pending)
+    { id: 'rm-021', pg_id: 'pg-009', title: '2-Sharing Balcony AC', sharing_count: 2, is_ac: true, monthly_rent: 11800, security_deposit: 20000, available_beds: 4, photo_url: 'https://images.unsplash.com/photo-1512918728675-ed5a9ecdebfd?auto=format&fit=crop&w=900&q=80' },
+    // pg-010 (pending)
+    { id: 'rm-022', pg_id: 'pg-010', title: '2-Sharing IT Stay', sharing_count: 2, is_ac: false, monthly_rent: 7500, security_deposit: 12000, available_beds: 6, photo_url: 'https://images.unsplash.com/photo-1560185007-cde436f6a4d0?auto=format&fit=crop&w=900&q=80' },
+  ];
+
+  const reviews = [
+    { id: 'rv-001', pg_id: 'pg-001', user_name: 'Siddharth M.', rating: 5, comment: 'Cleanest co-living I have stayed at in Koramangala. Wi-Fi handles video calls effortlessly and rooftop evenings are a huge bonus.', is_visible: true, created_at: daysAgo(14) },
+    { id: 'rv-002', pg_id: 'pg-001', user_name: 'Nandini R.', rating: 5, comment: 'Rooms look identical to the photos here. Management responds to maintenance requests the same day.', is_visible: true, created_at: daysAgo(9) },
+    { id: 'rv-003', pg_id: 'pg-002', user_name: 'Megha K.', rating: 5, comment: 'Super safe with biometric entry and 5 minutes walk to Indiranagar Metro. Homemade dinners taste great!', is_visible: true, created_at: daysAgo(18) },
+    { id: 'rv-004', pg_id: 'pg-002', user_name: 'Shreya P.', rating: 4, comment: 'Spacious wardrobes and bright balconies. Would love slightly later dinner timings on weekends.', is_visible: true, created_at: daysAgo(6) },
+    { id: 'rv-005', pg_id: 'pg-003', user_name: 'Rohan S.', rating: 4, comment: 'Great value for HSR Sector 2. Peaceful lane opposite a park and zero water issues.', is_visible: true, created_at: daysAgo(15) },
+    { id: 'rv-006', pg_id: 'pg-004', user_name: 'Karthik V.', rating: 4, comment: 'Very affordable and clean BTM stay. Lift and power backup both work reliably.', is_visible: true, created_at: daysAgo(10) },
+    { id: 'rv-007', pg_id: 'pg-005', user_name: 'Aditya T.', rating: 5, comment: 'Saved me a long commute to Ecospace. The study desks and chair quality are far better than typical PGs.', is_visible: true, created_at: daysAgo(7) },
+    { id: 'rv-008', pg_id: 'pg-006', user_name: 'Tanvi D.', rating: 5, comment: 'Aesthetic rooms, super clean washrooms, and right next to Phoenix Marketcity.', is_visible: true, created_at: daysAgo(5) },
+    { id: 'rv-009', pg_id: 'pg-007', user_name: 'Harsha G.', rating: 4, comment: 'Comfortable rooms and honest electricity billing. Gym is small but handy.', is_visible: true, created_at: daysAgo(4) },
+    { id: 'rv-010', pg_id: 'pg-008', user_name: 'Ishita B.', rating: 5, comment: 'Quiet atmosphere for exam prep and very close to North Campus colleges.', is_visible: true, created_at: daysAgo(3) },
+  ];
+
+  const inquiries = [
+    {
+      id: 'inq-001',
+      pg_id: 'pg-001',
+      visitor_name: 'Arjun Mehta',
+      visitor_phone: '+91 98765 43210',
+      visitor_email: 'arjun.mehta@gmail.com',
+      preferred_room: '2-Sharing Deluxe AC',
+      move_in_date: daysFromNow(10),
+      message: 'Looking to visit this Saturday around 11 AM. Is parking available for a scooter?',
+      status: 'new',
+      created_at: daysAgo(0.4),
+    },
+    {
+      id: 'inq-002',
+      pg_id: 'pg-001',
+      visitor_name: 'Sneha Kulkarni',
+      visitor_phone: '+91 99123 45678',
+      visitor_email: 'sneha.k@outlook.com',
+      preferred_room: 'Single Private Studio AC',
+      move_in_date: daysFromNow(20),
+      message: 'Relocating to Bengaluru next month for a new role near Sony World Signal.',
+      status: 'visit_scheduled',
+      created_at: daysAgo(2),
+    },
+    {
+      id: 'inq-003',
+      pg_id: 'pg-003',
+      visitor_name: 'Deepak Joshi',
+      visitor_phone: '+91 97400 88776',
+      visitor_email: 'deepak.j@gmail.com',
+      preferred_room: '3-Sharing Economy',
+      move_in_date: daysFromNow(5),
+      message: 'Need immediate move-in from the 1st. Please confirm deposit refund policy.',
+      status: 'contacted',
+      created_at: daysAgo(3),
+    },
+    {
+      id: 'inq-004',
+      pg_id: 'pg-002',
+      visitor_name: 'Kavya Nair',
+      visitor_phone: '+91 98865 22334',
+      visitor_email: 'kavya.nair@gmail.com',
+      preferred_room: '2-Sharing Balcony AC',
+      move_in_date: daysFromNow(14),
+      message: 'Interested in the balcony room starting mid-month. Are evening visits allowed?',
+      status: 'new',
+      created_at: daysAgo(1),
+    },
+  ];
+
+  const listing_payments = [
+    { id: 'pay-001', pg_id: 'pg-001', owner_id: '11111111-1111-4111-8111-111111111102', amount: 1000, payment_method: 'upi_manual', utr_reference: 'WAIVED-PARTNER-01', status: 'waived', verified_at: daysAgo(52), created_at: daysAgo(52) },
+    { id: 'pay-002', pg_id: 'pg-002', owner_id: '11111111-1111-4111-8111-111111111103', amount: 1000, payment_method: 'upi_manual', utr_reference: '435289104215', status: 'verified', verified_at: daysAgo(39), created_at: daysAgo(40) },
+    { id: 'pay-003', pg_id: 'pg-003', owner_id: '11111111-1111-4111-8111-111111111102', amount: 750, payment_method: 'upi_manual', utr_reference: '435291003344', status: 'verified', verified_at: daysAgo(34), created_at: daysAgo(35) },
+    { id: 'pay-004', pg_id: 'pg-004', owner_id: '11111111-1111-4111-8111-111111111103', amount: 500, payment_method: 'upi_manual', utr_reference: '435312098711', status: 'verified', verified_at: daysAgo(27), created_at: daysAgo(28) },
+    { id: 'pay-005', pg_id: 'pg-005', owner_id: '11111111-1111-4111-8111-111111111102', amount: 750, payment_method: 'upi_manual', utr_reference: 'ADMIN-DIRECT-05', status: 'waived', verified_at: daysAgo(24), created_at: daysAgo(24) },
+    { id: 'pay-006', pg_id: 'pg-006', owner_id: '11111111-1111-4111-8111-111111111104', amount: 1000, payment_method: 'upi_manual', utr_reference: '435401998822', status: 'verified', verified_at: daysAgo(17), created_at: daysAgo(18) },
+    { id: 'pay-007', pg_id: 'pg-007', owner_id: '11111111-1111-4111-8111-111111111104', amount: 750, payment_method: 'upi_manual', utr_reference: '435445661230', status: 'verified', verified_at: daysAgo(14), created_at: daysAgo(15) },
+    { id: 'pay-008', pg_id: 'pg-008', owner_id: '11111111-1111-4111-8111-111111111103', amount: 500, payment_method: 'upi_manual', utr_reference: '435501112299', status: 'verified', verified_at: daysAgo(10), created_at: daysAgo(11) },
+    // Pending manual UPI verifications
+    { id: 'pay-009', pg_id: 'pg-009', owner_id: '11111111-1111-4111-8111-111111111102', amount: 750, payment_method: 'upi_manual', utr_reference: '435688771122', status: 'pending', verified_at: null, created_at: daysAgo(2) },
+    { id: 'pay-010', pg_id: 'pg-010', owner_id: '11111111-1111-4111-8111-111111111104', amount: 500, payment_method: 'upi_manual', utr_reference: '435699440055', status: 'pending', verified_at: null, created_at: daysAgo(1) },
+  ];
+
+  return { users, pg_listings, pg_photos, room_types, reviews, inquiries, listing_payments };
+}
