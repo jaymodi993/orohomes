@@ -1,4 +1,4 @@
-import { PAYMENT_CONFIG } from './constants';
+import { PAYMENT_CONFIG } from './constants.js';
 
 export function formatINR(amount) {
   const num = Number(amount);
@@ -7,7 +7,7 @@ export function formatINR(amount) {
     style: 'currency',
     currency: 'INR',
     maximumFractionDigits: 0,
-  }).format(num);
+  }).format(Math.max(0, num));
 }
 
 export function slugify(text) {
@@ -20,11 +20,30 @@ export function slugify(text) {
     .replace(/^-|-$/g, '');
 }
 
+/**
+ * Sanitizes external URLs — blocks javascript:, vbscript:, and data: protocols (XSS protection).
+ */
 export function safeUrl(url) {
   if (!url) return '';
   const trimmed = String(url).trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('vbscript:') ||
+    lower.startsWith('data:')
+  ) {
+    return '';
+  }
   if (/^https?:\/\//i.test(trimmed)) return trimmed;
-  return `https://${trimmed}`;
+  if (/^[a-z0-9.-]+\.[a-z]{2,}/i.test(trimmed)) return `https://${trimmed}`;
+  return '';
+}
+
+export function isValidImageUrl(url) {
+  if (!url) return false;
+  const trimmed = String(url).trim();
+  return /^https?:\/\//i.test(trimmed) || /^data:image\/(png|jpe?g|webp|gif);base64,/i.test(trimmed);
 }
 
 export function formatDate(dateString) {
@@ -54,7 +73,9 @@ export function getGenderBadgeClass(gender) {
 export function getStartingRent(pg) {
   const rooms = Array.isArray(pg?.room_types) ? pg.room_types : [];
   if (rooms.length === 0) return Number(pg?.starting_rent) || 0;
-  return Math.min(...rooms.map((r) => Number(r.monthly_rent) || Infinity));
+  const valid = rooms.map((r) => Number(r.monthly_rent)).filter((n) => Number.isFinite(n) && n >= 0);
+  if (valid.length === 0) return 0;
+  return Math.min(...valid);
 }
 
 export function getAverageRating(reviews) {
@@ -67,12 +88,13 @@ export function getAverageRating(reviews) {
 }
 
 export function buildUpiUri({ amount = 750, note = 'OroHomes Listing Fee' } = {}) {
+  const safeAmt = Math.max(0, Number(amount) || 750);
   const params = new URLSearchParams({
     pa: PAYMENT_CONFIG.upiId,
     pn: PAYMENT_CONFIG.upiName,
-    am: String(amount),
+    am: String(safeAmt),
     cu: 'INR',
-    tn: note,
+    tn: String(note || 'OroHomes Listing Fee').slice(0, 60),
   });
   return `upi://pay?${params.toString()}`;
 }
@@ -81,7 +103,7 @@ export function buildWhatsAppFeeUrl({ pgName, amount, utr }) {
   const lines = [
     `Hi OroHomes Team,`,
     `I have submitted my PG listing: *${pgName || 'New PG'}*`,
-    `Listing Fee: ₹${amount || 750}`,
+    `Listing Fee: ₹${Math.max(0, Number(amount) || 750)}`,
     utr ? `UTR / Ref ID: ${utr}` : `Attaching my payment screenshot here.`,
   ];
   const text = encodeURIComponent(lines.join('\n'));

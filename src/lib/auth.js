@@ -1,28 +1,35 @@
-import { getSupabaseAdmin, isSupabaseServerConfigured } from './supabaseAdmin';
+import { getSupabaseAdmin, getSupabaseForToken, getSupabasePublic, isSupabaseConfigured } from './supabaseAdmin';
+
+export function getBearerToken(request) {
+  const authHeader = request.headers.get('authorization') || '';
+  if (!authHeader.startsWith('Bearer ')) return '';
+  return authHeader.slice(7).trim();
+}
 
 export async function getRequestUser(request) {
-  const authHeader = request.headers.get('authorization') || '';
-
-  if (isSupabaseServerConfigured()) {
-    if (!authHeader.startsWith('Bearer ')) return null;
-    const token = authHeader.slice(7).trim();
+  if (isSupabaseConfigured()) {
+    const token = getBearerToken(request);
     if (!token) return null;
 
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase.auth.getUser(token);
+    const verifier = getSupabaseAdmin() || getSupabasePublic();
+    const { data, error } = await verifier.auth.getUser(token);
     if (error || !data?.user) return null;
 
-    const { data: profile } = await supabase
+    const scoped = getSupabaseAdmin() || getSupabaseForToken(token);
+    const { data: profile } = await scoped
       .from('users')
       .select('id, name, email, phone, role')
       .eq('id', data.user.id)
       .maybeSingle();
 
-    return profile || {
-      id: data.user.id,
-      email: data.user.email,
-      name: data.user.email?.split('@')[0] || 'User',
-      role: 'user',
+    return {
+      ...(profile || {
+        id: data.user.id,
+        email: data.user.email,
+        name: data.user.email?.split('@')[0] || 'User',
+        role: 'user',
+      }),
+      accessToken: token,
     };
   }
 

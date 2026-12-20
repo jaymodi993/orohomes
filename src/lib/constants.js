@@ -35,8 +35,8 @@ export const FACILITIES = [
   'Study Desk',
   'Fridge',
   'Lift',
-  ' Balcony',
-].map((item) => item.trim());
+  'Balcony',
+];
 
 export const GENDER_OPTIONS = [
   { value: 'all', label: 'All' },

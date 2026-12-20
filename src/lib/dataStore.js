@@ -1,14 +1,25 @@
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
-import { getSupabaseAdmin, isSupabaseServerConfigured } from './supabaseAdmin';
+import {
+  getSupabaseAdmin,
+  getSupabaseForToken,
+  getSupabasePublic,
+  isSupabaseConfigured,
+} from './supabaseAdmin';
 import { createSeedState } from './seedData';
-import { getAverageRating, getStartingRent, slugify } from './format';
+import { getAverageRating, getStartingRent, isValidImageUrl, safeUrl, slugify } from './format';
 
 const DATA_DIR = path.join(process.cwd(), '.data');
 const DATA_FILE = path.join(DATA_DIR, 'orohomes-demo.json');
 
 let memoryFallback = null;
+
+function getClient(accessToken = '', { preferAdmin = false } = {}) {
+  if (preferAdmin && getSupabaseAdmin()) return getSupabaseAdmin();
+  if (accessToken) return getSupabaseForToken(accessToken);
+  return getSupabaseAdmin() || getSupabasePublic();
+}
 
 function readDemoStore() {
   try {
@@ -40,7 +51,13 @@ function writeDemoStore(state) {
 function enrichPg(pg, { photos = [], rooms = [], reviews = [], payments = [], users = [] }) {
   const pgPhotos = photos
     .filter((p) => p.pg_id === pg.id)
-    .sort((a, b) => (a.is_cover === b.is_cover ? (a.sort_order || 0) - (b.sort_order || 0) : a.is_cover ? -1 : 1));
+    .sort((a, b) =>
+      a.is_cover === b.is_cover
+        ? (a.sort_order || 0) - (b.sort_order || 0)
+        : a.is_cover
+        ? -1
+        : 1
+    );
   const pgRooms = rooms
     .filter((r) => r.pg_id === pg.id)
     .sort((a, b) => (Number(a.monthly_rent) || 0) - (Number(b.monthly_rent) || 0));
@@ -66,11 +83,13 @@ function enrichPg(pg, { photos = [], rooms = [], reviews = [], payments = [], us
     avg_rating: avg,
     review_count: count,
     listing_payment: pgPayments[0] || null,
-    owner: owner ? { id: owner.id, name: owner.name, email: owner.email, phone: owner.phone, role: owner.role } : null,
+    owner: owner
+      ? { id: owner.id, name: owner.name, email: owner.email, phone: owner.phone, role: owner.role }
+      : null,
   };
 }
 
-function applyPgFilters(list, filters = {}) {
+export function applyPgFilters(list, filters = {}) {
   const {
     q = '',
     city = '',
@@ -91,8 +110,8 @@ function applyPgFilters(list, filters = {}) {
 
   let result = list.filter((pg) => includeAllStatuses || pg.listing_status === 'live');
 
-  if (q && q.trim()) {
-    const term = q.trim().toLowerCase();
+  if (q && String(q).trim()) {
+    const term = String(q).trim().toLowerCase();
     result = result.filter((pg) => {
       const hay = [pg.name, pg.city, pg.area, pg.address, pg.description, ...(pg.facilities || [])]
         .filter(Boolean)
@@ -103,12 +122,12 @@ function applyPgFilters(list, filters = {}) {
   }
 
   if (city && city !== 'all') {
-    const c = city.trim().toLowerCase();
+    const c = String(city).trim().toLowerCase();
     result = result.filter((pg) => (pg.city || '').toLowerCase().includes(c));
   }
 
   if (area && area !== 'all') {
-    const a = area.trim().toLowerCase();
+    const a = String(area).trim().toLowerCase();
     result = result.filter((pg) => (pg.area || '').toLowerCase().includes(a));
   }
 
@@ -195,12 +214,12 @@ function applyPgFilters(list, filters = {}) {
 }
 
 export function getDataMode() {
-  return isSupabaseServerConfigured() ? 'supabase' : 'demo';
+  return isSupabaseConfigured() ? 'supabase' : 'demo';
 }
 
 export async function listPgs(filters = {}) {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(filters.accessToken);
     let query = supabase
       .from('pg_listings')
       .select(`
@@ -241,13 +260,17 @@ export async function listPgs(filters = {}) {
   return applyPgFilters(enriched, filters);
 }
 
-export async function getPgByIdOrSlug(idOrSlug, { includeUnpublished = false } = {}) {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+export async function getPgByIdOrSlug(idOrSlug, { includeUnpublished = false, accessToken = '' } = {}) {
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken);
     const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idOrSlug);
+    const selectCols = includeUnpublished
+      ? `*, pg_photos(*), room_types(*), reviews(*), listing_payments(*)`
+      : `*, pg_photos(*), room_types(*), reviews(*)`;
+
     const { data, error } = await supabase
       .from('pg_listings')
-      .select(`*, pg_photos(*), room_types(*), reviews(*), listing_payments(*)`)
+      .select(selectCols)
       .eq(isUuid ? 'id' : 'slug', idOrSlug)
       .maybeSingle();
 
@@ -277,12 +300,32 @@ export async function getPgByIdOrSlug(idOrSlug, { includeUnpublished = false } =
   });
 }
 
-async function resolveOwnerIdByEmail(email, fallbackId) {
-  if (!email) return fallbackId || null;
-  const cleanEmail = email.trim().toLowerCase();
+function sanitizeSocialLinks(raw) {
+  if (!raw || typeof raw !== 'object') return {};
+  const cleaned = {};
+  for (const key of ['instagram', 'facebook', 'whatsapp', 'youtube']) {
+    if (raw[key]) {
+      const safe = safeUrl(raw[key]);
+      if (safe) cleaned[key] = safe;
+    }
+  }
+  return cleaned;
+}
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+function validateLatLng(lat, lng) {
+  const la = Number(lat);
+  const ln = Number(lng);
+  const validLat = Number.isFinite(la) && la >= -90 && la <= 90 ? la : 12.9352;
+  const validLng = Number.isFinite(ln) && ln >= -180 && ln <= 180 ? ln : 77.6245;
+  return { latitude: validLat, longitude: validLng };
+}
+
+async function resolveOwnerIdByEmail(email, fallbackId, accessToken = '') {
+  if (!email) return fallbackId || null;
+  const cleanEmail = String(email).trim().toLowerCase();
+
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     const { data } = await supabase
       .from('users')
       .select('id')
@@ -311,20 +354,23 @@ async function resolveOwnerIdByEmail(email, fallbackId) {
 
 export async function createPgListing(payload, actor) {
   const isAdmin = actor?.role === 'admin' && Boolean(payload.created_by_admin);
+  const accessToken = actor?.accessToken || '';
   const ownerId = isAdmin
-    ? await resolveOwnerIdByEmail(payload.owner_email, actor?.id)
+    ? await resolveOwnerIdByEmail(payload.owner_email, actor?.id, accessToken)
     : actor?.id || payload.owner_id || '11111111-1111-4111-8111-111111111102';
 
   const baseSlug = slugify(payload.name) || 'pg-listing';
   const uniqueSuffix = Math.floor(100 + Math.random() * 900);
-  const listingStatus = isAdmin && payload.publish_immediately !== false
-    ? 'live'
-    : payload.listing_status === 'draft'
-    ? 'draft'
-    : 'pending_approval';
+  const listingStatus =
+    isAdmin && payload.publish_immediately !== false
+      ? 'live'
+      : payload.listing_status === 'draft'
+      ? 'draft'
+      : 'pending_approval';
 
-  const feeAmount = Number(payload.fee_amount) || 750;
-  const paymentStatus = isAdmin ? (payload.payment_status || 'waived') : 'pending';
+  const feeAmount = Math.max(0, Math.round(Number(payload.fee_amount) || 750));
+  const paymentStatus = isAdmin ? payload.payment_status || 'waived' : 'pending';
+  const { latitude, longitude } = validateLatLng(payload.latitude, payload.longitude);
 
   const pgRecord = {
     owner_id: ownerId,
@@ -335,22 +381,28 @@ export async function createPgListing(payload, actor) {
     address: String(payload.address || '').trim(),
     city: String(payload.city || '').trim(),
     area: String(payload.area || '').trim(),
-    latitude: Number(payload.latitude) || 12.9352,
-    longitude: Number(payload.longitude) || 77.6245,
+    latitude,
+    longitude,
     contact_phone: String(payload.contact_phone || '').trim() || null,
     contact_email: String(payload.contact_email || '').trim() || null,
-    website_url: String(payload.website_url || '').trim() || null,
-    social_links: payload.social_links && typeof payload.social_links === 'object' ? payload.social_links : {},
-    facilities: Array.isArray(payload.facilities) ? payload.facilities : [],
+    website_url: safeUrl(payload.website_url) || null,
+    social_links: sanitizeSocialLinks(payload.social_links),
+    facilities: Array.isArray(payload.facilities) ? payload.facilities.map((f) => String(f).trim()).filter(Boolean) : [],
     listing_status: listingStatus,
     created_by_admin: isAdmin,
   };
 
-  const photosInput = Array.isArray(payload.photos) ? payload.photos.filter((u) => u && String(u).trim()) : [];
-  const roomsInput = Array.isArray(payload.rooms) ? payload.rooms.filter((r) => r && r.title) : [];
+  const photosInput = Array.isArray(payload.photos)
+    ? payload.photos
+        .map((p) => (typeof p === 'string' ? p.trim() : String(p?.url || '').trim()))
+        .filter((url) => isValidImageUrl(url))
+    : [];
+  const roomsInput = Array.isArray(payload.rooms)
+    ? payload.rooms.filter((r) => r && String(r.title || '').trim())
+    : [];
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     const { data: createdPg, error } = await supabase
       .from('pg_listings')
       .insert([pgRecord])
@@ -362,7 +414,7 @@ export async function createPgListing(payload, actor) {
       await supabase.from('pg_photos').insert(
         photosInput.map((url, idx) => ({
           pg_id: createdPg.id,
-          url: typeof url === 'string' ? url.trim() : url.url,
+          url,
           is_cover: idx === 0,
           sort_order: idx,
         }))
@@ -374,12 +426,12 @@ export async function createPgListing(payload, actor) {
         roomsInput.map((r) => ({
           pg_id: createdPg.id,
           title: String(r.title).trim(),
-          sharing_count: Number(r.sharing_count) || 2,
+          sharing_count: Math.min(10, Math.max(1, Math.round(Number(r.sharing_count) || 2))),
           is_ac: Boolean(r.is_ac),
-          monthly_rent: Number(r.monthly_rent) || 0,
-          security_deposit: Number(r.security_deposit) || 0,
-          available_beds: Number(r.available_beds) || 0,
-          photo_url: r.photo_url ? String(r.photo_url).trim() : null,
+          monthly_rent: Math.max(0, Math.round(Number(r.monthly_rent) || 0)),
+          security_deposit: Math.max(0, Math.round(Number(r.security_deposit) || 0)),
+          available_beds: Math.max(0, Math.round(Number(r.available_beds) || 0)),
+          photo_url: isValidImageUrl(r.photo_url) ? String(r.photo_url).trim() : null,
         }))
       );
     }
@@ -396,7 +448,7 @@ export async function createPgListing(payload, actor) {
       },
     ]);
 
-    return getPgByIdOrSlug(createdPg.id, { includeUnpublished: true });
+    return getPgByIdOrSlug(createdPg.id, { includeUnpublished: true, accessToken });
   }
 
   const state = readDemoStore();
@@ -405,11 +457,11 @@ export async function createPgListing(payload, actor) {
   const newPg = { id, ...pgRecord, created_at: now, updated_at: now };
   state.pg_listings.unshift(newPg);
 
-  photosInput.forEach((p, idx) => {
+  photosInput.forEach((url, idx) => {
     state.pg_photos.push({
       id: `ph-${crypto.randomUUID().slice(0, 8)}`,
       pg_id: id,
-      url: typeof p === 'string' ? p.trim() : p.url,
+      url,
       is_cover: idx === 0,
       sort_order: idx,
     });
@@ -420,12 +472,12 @@ export async function createPgListing(payload, actor) {
       id: `rm-${crypto.randomUUID().slice(0, 8)}`,
       pg_id: id,
       title: String(r.title).trim(),
-      sharing_count: Number(r.sharing_count) || 2,
+      sharing_count: Math.min(10, Math.max(1, Math.round(Number(r.sharing_count) || 2))),
       is_ac: Boolean(r.is_ac),
-      monthly_rent: Number(r.monthly_rent) || 0,
-      security_deposit: Number(r.security_deposit) || 0,
-      available_beds: Number(r.available_beds) || 0,
-      photo_url: r.photo_url ? String(r.photo_url).trim() : null,
+      monthly_rent: Math.max(0, Math.round(Number(r.monthly_rent) || 0)),
+      security_deposit: Math.max(0, Math.round(Number(r.security_deposit) || 0)),
+      available_beds: Math.max(0, Math.round(Number(r.available_beds) || 0)),
+      photo_url: isValidImageUrl(r.photo_url) ? String(r.photo_url).trim() : null,
     });
   });
 
@@ -451,7 +503,7 @@ export async function createPgListing(payload, actor) {
   });
 }
 
-export async function updatePgListing(id, payload) {
+export async function updatePgListing(id, payload, { accessToken = '' } = {}) {
   const allowedFields = [
     'name',
     'description',
@@ -473,7 +525,12 @@ export async function updatePgListing(id, payload) {
   for (const field of allowedFields) {
     if (payload[field] !== undefined) {
       if (field === 'latitude' || field === 'longitude') {
-        updates[field] = Number(payload[field]);
+        const val = Number(payload[field]);
+        if (Number.isFinite(val)) updates[field] = val;
+      } else if (field === 'website_url') {
+        updates[field] = safeUrl(payload[field]) || null;
+      } else if (field === 'social_links') {
+        updates[field] = sanitizeSocialLinks(payload[field]);
       } else {
         updates[field] = payload[field];
       }
@@ -481,8 +538,8 @@ export async function updatePgListing(id, payload) {
   }
   updates.updated_at = new Date().toISOString();
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     if (Object.keys(updates).length > 0) {
       const { error } = await supabase.from('pg_listings').update(updates).eq('id', id);
       if (error) throw error;
@@ -490,12 +547,14 @@ export async function updatePgListing(id, payload) {
 
     if (Array.isArray(payload.photos)) {
       await supabase.from('pg_photos').delete().eq('pg_id', id);
-      const valid = payload.photos.filter((p) => (typeof p === 'string' ? p.trim() : p?.url));
+      const valid = payload.photos
+        .map((p) => (typeof p === 'string' ? p.trim() : String(p?.url || '').trim()))
+        .filter((url) => isValidImageUrl(url));
       if (valid.length > 0) {
         await supabase.from('pg_photos').insert(
-          valid.map((p, idx) => ({
+          valid.map((url, idx) => ({
             pg_id: id,
-            url: typeof p === 'string' ? p.trim() : p.url,
+            url,
             is_cover: idx === 0,
             sort_order: idx,
           }))
@@ -508,12 +567,12 @@ export async function updatePgListing(id, payload) {
         .from('listing_payments')
         .update({
           utr_reference: String(payload.utr_reference).trim(),
-          ...(payload.fee_amount ? { amount: Number(payload.fee_amount) } : {}),
+          ...(payload.fee_amount ? { amount: Math.max(0, Math.round(Number(payload.fee_amount))) } : {}),
         })
         .eq('pg_id', id);
     }
 
-    return getPgByIdOrSlug(id, { includeUnpublished: true });
+    return getPgByIdOrSlug(id, { includeUnpublished: true, accessToken });
   }
 
   const state = readDemoStore();
@@ -525,12 +584,13 @@ export async function updatePgListing(id, payload) {
   if (Array.isArray(payload.photos)) {
     state.pg_photos = state.pg_photos.filter((p) => p.pg_id !== id);
     payload.photos
-      .filter((p) => (typeof p === 'string' ? p.trim() : p?.url))
-      .forEach((p, sortIdx) => {
+      .map((p) => (typeof p === 'string' ? p.trim() : String(p?.url || '').trim()))
+      .filter((url) => isValidImageUrl(url))
+      .forEach((url, sortIdx) => {
         state.pg_photos.push({
           id: `ph-${crypto.randomUUID().slice(0, 8)}`,
           pg_id: id,
-          url: typeof p === 'string' ? p.trim() : p.url,
+          url,
           is_cover: sortIdx === 0,
           sort_order: sortIdx,
         });
@@ -543,7 +603,7 @@ export async function updatePgListing(id, payload) {
       state.listing_payments[payIdx] = {
         ...state.listing_payments[payIdx],
         utr_reference: String(payload.utr_reference).trim(),
-        ...(payload.fee_amount ? { amount: Number(payload.fee_amount) } : {}),
+        ...(payload.fee_amount ? { amount: Math.max(0, Math.round(Number(payload.fee_amount))) } : {}),
       };
     }
   }
@@ -558,9 +618,9 @@ export async function updatePgListing(id, payload) {
   });
 }
 
-export async function deletePgListing(id) {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+export async function deletePgListing(id, { accessToken = '' } = {}) {
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     const { error } = await supabase.from('pg_listings').delete().eq('id', id);
     if (error) throw error;
     return true;
@@ -577,20 +637,20 @@ export async function deletePgListing(id) {
   return true;
 }
 
-export async function upsertRoom(pgId, roomPayload) {
+export async function upsertRoom(pgId, roomPayload, { accessToken = '' } = {}) {
   const clean = {
     pg_id: pgId,
     title: String(roomPayload.title || '').trim(),
-    sharing_count: Number(roomPayload.sharing_count) || 2,
+    sharing_count: Math.min(10, Math.max(1, Math.round(Number(roomPayload.sharing_count) || 2))),
     is_ac: Boolean(roomPayload.is_ac),
-    monthly_rent: Number(roomPayload.monthly_rent) || 0,
-    security_deposit: Number(roomPayload.security_deposit) || 0,
-    available_beds: Number(roomPayload.available_beds) || 0,
-    photo_url: roomPayload.photo_url ? String(roomPayload.photo_url).trim() : null,
+    monthly_rent: Math.max(0, Math.round(Number(roomPayload.monthly_rent) || 0)),
+    security_deposit: Math.max(0, Math.round(Number(roomPayload.security_deposit) || 0)),
+    available_beds: Math.max(0, Math.round(Number(roomPayload.available_beds) || 0)),
+    photo_url: isValidImageUrl(roomPayload.photo_url) ? String(roomPayload.photo_url).trim() : null,
   };
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     if (roomPayload.id) {
       const { data, error } = await supabase
         .from('room_types')
@@ -622,9 +682,9 @@ export async function upsertRoom(pgId, roomPayload) {
   return newRoom;
 }
 
-export async function deleteRoom(pgId, roomId) {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+export async function deleteRoom(pgId, roomId, { accessToken = '' } = {}) {
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     const { error } = await supabase.from('room_types').delete().eq('id', roomId).eq('pg_id', pgId);
     if (error) throw error;
     return true;
@@ -636,25 +696,41 @@ export async function deleteRoom(pgId, roomId) {
 }
 
 export async function createInquiry(payload) {
+  const cleanPhone = String(payload.visitor_phone || '').trim();
+  const cleanName = String(payload.visitor_name || '').trim();
+  if (cleanName.length < 1 || cleanPhone.replace(/\D/g, '').length < 6) {
+    const err = new Error('Please provide a valid name and phone number (at least 6 digits).');
+    err.statusCode = 400;
+    throw err;
+  }
+
   const record = {
     pg_id: payload.pg_id,
-    visitor_name: String(payload.visitor_name).trim(),
-    visitor_phone: String(payload.visitor_phone).trim(),
-    visitor_email: payload.visitor_email ? String(payload.visitor_email).trim() : null,
-    preferred_room: payload.preferred_room ? String(payload.preferred_room).trim() : null,
+    visitor_name: cleanName.slice(0, 120),
+    visitor_phone: cleanPhone.slice(0, 30),
+    visitor_email: payload.visitor_email ? String(payload.visitor_email).trim().slice(0, 160) : null,
+    preferred_room: payload.preferred_room ? String(payload.preferred_room).trim().slice(0, 120) : null,
     move_in_date: payload.move_in_date || null,
-    message: payload.message ? String(payload.message).trim() : null,
+    message: payload.message ? String(payload.message).trim().slice(0, 1000) : null,
     status: 'new',
   };
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
-    const { data, error } = await supabase.from('inquiries').insert([record]).select().single();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient('', { preferAdmin: true });
+    // Note: without service_role, anon role cannot SELECT back from inquiries (RLS protects PII).
+    // So insert cleanly and return the submitted record!
+    const { error } = await supabase.from('inquiries').insert([record]);
     if (error) throw error;
-    return data;
+    return { ...record, created_at: new Date().toISOString() };
   }
 
   const state = readDemoStore();
+  const pgExists = state.pg_listings.some((p) => p.id === payload.pg_id && p.listing_status === 'live');
+  if (!pgExists) {
+    const err = new Error('PG listing not found or not currently live.');
+    err.statusCode = 404;
+    throw err;
+  }
   const inquiry = {
     id: `inq-${crypto.randomUUID().slice(0, 8)}`,
     ...record,
@@ -665,18 +741,18 @@ export async function createInquiry(payload) {
   return inquiry;
 }
 
-export async function updateInquiryStatus(id, status) {
+export async function updateInquiryStatus(id, status, actor) {
   const valid = ['new', 'contacted', 'visit_scheduled', 'closed'];
   if (!valid.includes(status)) throw new Error('Invalid inquiry status');
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(actor?.accessToken || '', { preferAdmin: true });
     const { data, error } = await supabase
       .from('inquiries')
       .update({ status })
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
     if (error) throw error;
     return data;
   }
@@ -684,14 +760,22 @@ export async function updateInquiryStatus(id, status) {
   const state = readDemoStore();
   const idx = state.inquiries.findIndex((i) => i.id === id);
   if (idx === -1) return null;
+
+  const pg = state.pg_listings.find((p) => p.id === state.inquiries[idx].pg_id);
+  if (actor && actor.role !== 'admin' && pg && pg.owner_id !== actor.id) {
+    const err = new Error('Forbidden: you do not own this inquiry’s listing.');
+    err.statusCode = 403;
+    throw err;
+  }
+
   state.inquiries[idx].status = status;
   writeDemoStore(state);
   return state.inquiries[idx];
 }
 
-export async function listReviews(pgId, { includeHidden = false } = {}) {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+export async function listReviews(pgId, { includeHidden = false, accessToken = '' } = {}) {
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken);
     let query = supabase
       .from('reviews')
       .select('*')
@@ -710,22 +794,36 @@ export async function listReviews(pgId, { includeHidden = false } = {}) {
 }
 
 export async function createReview(payload) {
+  const cleanName = String(payload.user_name || '').trim();
+  const rating = Math.round(Number(payload.rating));
+  if (!cleanName || !Number.isInteger(rating) || rating < 1 || rating > 5) {
+    const err = new Error('Please provide your name and a rating between 1 and 5.');
+    err.statusCode = 400;
+    throw err;
+  }
+
   const record = {
     pg_id: payload.pg_id,
-    user_name: String(payload.user_name).trim(),
-    rating: Math.min(5, Math.max(1, Number(payload.rating) || 5)),
-    comment: String(payload.comment || '').trim(),
+    user_name: cleanName.slice(0, 100),
+    rating,
+    comment: String(payload.comment || '').trim().slice(0, 1000),
     is_visible: true,
   };
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient('', { preferAdmin: true });
     const { data, error } = await supabase.from('reviews').insert([record]).select().single();
     if (error) throw error;
     return data;
   }
 
   const state = readDemoStore();
+  const pgExists = state.pg_listings.some((p) => p.id === payload.pg_id && p.listing_status === 'live');
+  if (!pgExists) {
+    const err = new Error('PG listing not found or not live.');
+    err.statusCode = 404;
+    throw err;
+  }
   const review = {
     id: `rv-${crypto.randomUUID().slice(0, 8)}`,
     ...record,
@@ -736,15 +834,15 @@ export async function createReview(payload) {
   return review;
 }
 
-export async function toggleReviewVisibility(id, isVisible) {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+export async function toggleReviewVisibility(id, isVisible, { accessToken = '' } = {}) {
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     const { data, error } = await supabase
       .from('reviews')
       .update({ is_visible: Boolean(isVisible) })
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
     if (error) throw error;
     return data;
   }
@@ -757,13 +855,17 @@ export async function toggleReviewVisibility(id, isVisible) {
   return state.reviews[idx];
 }
 
-export async function approveOrRejectPg(id, { payment_status = 'verified', listing_status = 'live', utr_reference } = {}) {
+export async function approveOrRejectPg(
+  id,
+  { payment_status = 'verified', listing_status = 'live', utr_reference } = {},
+  { accessToken = '' } = {}
+) {
   const now = new Date().toISOString();
   const targetListingStatus =
     listing_status || (payment_status === 'rejected' ? 'rejected' : 'live');
 
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     const paymentUpdate = {
       status: payment_status,
       verified_at: payment_status === 'pending' ? null : now,
@@ -779,7 +881,7 @@ export async function approveOrRejectPg(id, { payment_status = 'verified', listi
       .update({ listing_status: targetListingStatus, updated_at: now })
       .eq('id', id)
       .select()
-      .single();
+      .maybeSingle();
     if (error) throw error;
     return data;
   }
@@ -814,9 +916,9 @@ export async function approveOrRejectPg(id, { payment_status = 'verified', listi
   });
 }
 
-export async function getOwnerDashboardData(ownerId, role = 'owner') {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
+export async function getOwnerDashboardData(ownerId, role = 'owner', { accessToken = '' } = {}) {
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
     let pgQuery = supabase
       .from('pg_listings')
       .select(`*, pg_photos(*), room_types(*), reviews(*), listing_payments(*)`)
@@ -884,10 +986,10 @@ export async function getOwnerDashboardData(ownerId, role = 'owner') {
   return { pgs: ownerPgs, inquiries, reviews, mode: 'demo' };
 }
 
-export async function getAdminOverview() {
-  if (isSupabaseServerConfigured()) {
-    const supabase = getSupabaseAdmin();
-    const [{ data: pgs }, { data: inquiries }, { data: reviews }, { data: payments }, { data: users }] =
+export async function getAdminOverview({ accessToken = '' } = {}) {
+  if (isSupabaseConfigured()) {
+    const supabase = getClient(accessToken, { preferAdmin: true });
+    const [{ data: pgs, error: pgErr }, { data: inquiries }, { data: reviews }, { data: payments }, { data: users }] =
       await Promise.all([
         supabase
           .from('pg_listings')
@@ -898,6 +1000,8 @@ export async function getAdminOverview() {
         supabase.from('listing_payments').select('*').order('created_at', { ascending: false }),
         supabase.from('users').select('id, name, email, phone, role, created_at').order('created_at', { ascending: false }),
       ]);
+
+    if (pgErr) throw pgErr;
 
     const enrichedPgs = (pgs || []).map((row) =>
       enrichPg(row, {

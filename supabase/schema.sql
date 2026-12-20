@@ -1,16 +1,15 @@
 -- =====================================================================
--- OroHomes v2.0 — Complete PostgreSQL Schema for Supabase
--- Run this script inside the Supabase Dashboard -> SQL Editor
+-- OroHomes v2.0 — Production PostgreSQL Schema for Supabase (Postgres 17)
 -- Includes:
---   • All 7 core tables from the OroHomes v2.0 Specification
---   • Performance indexes (FKs, map bounds, filters, GIN on facilities)
---   • Automatic updated_at trigger
---   • Auth trigger to mirror signups into public.users (never trusts metadata for admin)
---   • Strict Row-Level Security (RLS) policies on every table
---   • Storage bucket ('pg-media') with public read & authenticated upload/upsert
+--   • All 7 core tables from OroHomes v2.0 Specification
+--   • Performance indexes (FKs, partial map indexes, GIN on facilities)
+--   • Recursion-free SECURITY DEFINER helpers in non-exposed 'private' schema
+--   • Immutability triggers protecting users.role & pg_listings privileged fields
+--   • Auth trigger syncing new signups to public.users (never trusts metadata for admin)
+--   • Strict RLS policies on every table (zero auth.role(), zero infinite recursion)
+--   • Storage bucket ('pg-media') with public read & authenticated upsert
 -- =====================================================================
 
--- Enable UUID generation (pgcrypto is enabled by default on Supabase)
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 -- ---------------------------------------------------------------------
@@ -38,13 +37,13 @@ CREATE TABLE IF NOT EXISTS public.pg_listings (
   address TEXT NOT NULL,
   city TEXT NOT NULL,
   area TEXT NOT NULL,
-  latitude DOUBLE PRECISION NOT NULL,
-  longitude DOUBLE PRECISION NOT NULL,
+  latitude DOUBLE PRECISION NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+  longitude DOUBLE PRECISION NOT NULL CHECK (longitude BETWEEN -180 AND 180),
   contact_phone TEXT,
   contact_email TEXT,
   website_url TEXT,
-  social_links JSONB NOT NULL DEFAULT '{}'::jsonb,   -- { "instagram": "...", "facebook": "...", "whatsapp": "..." }
-  facilities JSONB NOT NULL DEFAULT '[]'::jsonb,     -- ["Wi-Fi", "AC", "Food", "Laundry"]
+  social_links JSONB NOT NULL DEFAULT '{}'::jsonb,
+  facilities JSONB NOT NULL DEFAULT '[]'::jsonb,
   listing_status TEXT NOT NULL CHECK (
     listing_status IN ('draft', 'pending_approval', 'live', 'rejected')
   ) DEFAULT 'draft',
@@ -70,7 +69,7 @@ CREATE TABLE IF NOT EXISTS public.pg_photos (
 CREATE TABLE IF NOT EXISTS public.room_types (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   pg_id UUID NOT NULL REFERENCES public.pg_listings(id) ON DELETE CASCADE,
-  title TEXT NOT NULL,                               -- e.g., "2-Sharing AC"
+  title TEXT NOT NULL,
   sharing_count INT NOT NULL CHECK (sharing_count >= 1 AND sharing_count <= 10),
   is_ac BOOLEAN NOT NULL DEFAULT FALSE,
   monthly_rent INT NOT NULL CHECK (monthly_rent >= 0),
@@ -111,15 +110,15 @@ CREATE TABLE IF NOT EXISTS public.reviews (
 );
 
 -- ---------------------------------------------------------------------
--- 7. Manual Listing Fee Records (₹500 - ₹1,000, Gateway-Ready for Future)
+-- 7. Manual Listing Fee Records (₹500 - ₹1,000, Gateway-Ready)
 -- ---------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS public.listing_payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   pg_id UUID NOT NULL REFERENCES public.pg_listings(id) ON DELETE CASCADE,
   owner_id UUID REFERENCES public.users(id) ON DELETE SET NULL,
-  amount INT NOT NULL CHECK (amount >= 0),           -- Standard flat fee: 500 to 1000
-  payment_method TEXT NOT NULL DEFAULT 'upi_manual', -- Future: 'razorpay' | 'cashfree'
-  utr_reference TEXT,                                -- Optional UTR / Transaction ID
+  amount INT NOT NULL CHECK (amount >= 0),
+  payment_method TEXT NOT NULL DEFAULT 'upi_manual',
+  utr_reference TEXT,
   status TEXT NOT NULL CHECK (
     status IN ('pending', 'verified', 'waived', 'rejected')
   ) DEFAULT 'pending',
@@ -148,32 +147,11 @@ CREATE INDEX IF NOT EXISTS listing_payments_owner_id_idx ON public.listing_payme
 CREATE INDEX IF NOT EXISTS listing_payments_status_idx ON public.listing_payments (status);
 
 -- ---------------------------------------------------------------------
--- Trigger: keep pg_listings.updated_at fresh on every update
--- ---------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION public.set_updated_at()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SET search_path = ''
-AS $$
-BEGIN
-  NEW.updated_at = NOW();
-  RETURN NEW;
-END;
-$$;
-
-DROP TRIGGER IF EXISTS trg_pg_listings_updated_at ON public.pg_listings;
-CREATE TRIGGER trg_pg_listings_updated_at
-  BEFORE UPDATE ON public.pg_listings
-  FOR EACH ROW
-  EXECUTE FUNCTION public.set_updated_at();
-
--- ---------------------------------------------------------------------
 -- Private Helper Schema (never exposed via PostgREST Data API)
 -- ---------------------------------------------------------------------
 CREATE SCHEMA IF NOT EXISTS private;
 REVOKE ALL ON SCHEMA private FROM PUBLIC, anon, authenticated;
 
--- Admin check referencing public.users (never user_metadata!)
 CREATE OR REPLACE FUNCTION private.is_admin()
 RETURNS BOOLEAN
 LANGUAGE sql
@@ -192,9 +170,79 @@ $$;
 REVOKE EXECUTE ON FUNCTION private.is_admin() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.is_admin() TO authenticated;
 
--- Sync new Supabase Auth signups to public.users safely.
--- Role defaults to 'user'; only 'owner' may be opted into via signup UI,
--- NEVER 'admin' (admin must be promoted directly via SQL / service role).
+-- ---------------------------------------------------------------------
+-- Triggers: updated_at + privilege-escalation guards (recursion-free!)
+-- ---------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION private.set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_pg_listings_updated_at ON public.pg_listings;
+CREATE TRIGGER trg_pg_listings_updated_at
+  BEFORE UPDATE ON public.pg_listings
+  FOR EACH ROW
+  EXECUTE FUNCTION private.set_updated_at();
+
+-- Prevent authenticated non-admins from escalating their own role
+CREATE OR REPLACE FUNCTION private.protect_user_role()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF current_setting('role', true) = 'authenticated'
+     AND NEW.role IS DISTINCT FROM OLD.role
+     AND NOT private.is_admin() THEN
+    RAISE EXCEPTION 'Only administrators can change user roles.';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_user_role ON public.users;
+CREATE TRIGGER trg_protect_user_role
+  BEFORE UPDATE ON public.users
+  FOR EACH ROW
+  EXECUTE FUNCTION private.protect_user_role();
+
+-- Prevent authenticated non-admins from self-publishing live or spoofing created_by_admin
+CREATE OR REPLACE FUNCTION private.protect_pg_privileged_fields()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF current_setting('role', true) = 'authenticated' AND NOT private.is_admin() THEN
+    IF NEW.created_by_admin IS DISTINCT FROM OLD.created_by_admin THEN
+      RAISE EXCEPTION 'Only administrators can modify created_by_admin.';
+    END IF;
+    IF NEW.listing_status = 'live' AND OLD.listing_status IS DISTINCT FROM 'live' THEN
+      RAISE EXCEPTION 'Only administrators can publish a listing live.';
+    END IF;
+    IF NEW.owner_id IS DISTINCT FROM OLD.owner_id THEN
+      RAISE EXCEPTION 'Only administrators can reassign listing ownership.';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_protect_pg_privileged_fields ON public.pg_listings;
+CREATE TRIGGER trg_protect_pg_privileged_fields
+  BEFORE UPDATE ON public.pg_listings
+  FOR EACH ROW
+  EXECUTE FUNCTION private.protect_pg_privileged_fields();
+
+-- Sync new Supabase Auth signups to public.users safely (never grants 'admin')
 CREATE OR REPLACE FUNCTION private.handle_new_auth_user()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -240,58 +288,58 @@ ALTER TABLE public.inquiries ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.reviews ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.listing_payments ENABLE ROW LEVEL SECURITY;
 
--- users policies
+-- users policies (single combined policies to avoid redundant permissive checks)
 CREATE POLICY "users_select_own_or_admin"
   ON public.users FOR SELECT TO authenticated
   USING ((SELECT auth.uid()) = id OR private.is_admin());
 
-CREATE POLICY "users_update_own_non_role"
+CREATE POLICY "users_update_own_or_admin"
   ON public.users FOR UPDATE TO authenticated
-  USING ((SELECT auth.uid()) = id)
-  WITH CHECK (
-    (SELECT auth.uid()) = id
-    AND role = (SELECT role FROM public.users WHERE id = (SELECT auth.uid()))
-  );
+  USING ((SELECT auth.uid()) = id OR private.is_admin())
+  WITH CHECK ((SELECT auth.uid()) = id OR private.is_admin());
 
-CREATE POLICY "users_admin_manage"
-  ON public.users FOR ALL TO authenticated
-  USING (private.is_admin())
+CREATE POLICY "users_insert_admin"
+  ON public.users FOR INSERT TO authenticated
   WITH CHECK (private.is_admin());
 
+CREATE POLICY "users_delete_admin"
+  ON public.users FOR DELETE TO authenticated
+  USING (private.is_admin());
+
 -- pg_listings policies
-CREATE POLICY "pg_listings_public_read_live"
-  ON public.pg_listings FOR SELECT TO anon, authenticated
+CREATE POLICY "pg_listings_select_live_anon"
+  ON public.pg_listings FOR SELECT TO anon
   USING (listing_status = 'live');
 
-CREATE POLICY "pg_listings_owner_read_own"
+CREATE POLICY "pg_listings_select_auth"
   ON public.pg_listings FOR SELECT TO authenticated
-  USING ((SELECT auth.uid()) = owner_id OR private.is_admin());
+  USING (listing_status = 'live' OR (SELECT auth.uid()) = owner_id OR private.is_admin());
 
-CREATE POLICY "pg_listings_owner_insert"
+CREATE POLICY "pg_listings_insert"
   ON public.pg_listings FOR INSERT TO authenticated
   WITH CHECK (
     ((SELECT auth.uid()) = owner_id AND listing_status IN ('draft', 'pending_approval') AND created_by_admin = FALSE)
     OR private.is_admin()
   );
 
-CREATE POLICY "pg_listings_owner_update"
+CREATE POLICY "pg_listings_update"
   ON public.pg_listings FOR UPDATE TO authenticated
   USING ((SELECT auth.uid()) = owner_id OR private.is_admin())
-  WITH CHECK (
-    (
-      (SELECT auth.uid()) = owner_id
-      AND created_by_admin = (SELECT created_by_admin FROM public.pg_listings p WHERE p.id = id)
-    )
-    OR private.is_admin()
-  );
+  WITH CHECK ((SELECT auth.uid()) = owner_id OR private.is_admin());
 
-CREATE POLICY "pg_listings_admin_delete"
+CREATE POLICY "pg_listings_delete"
   ON public.pg_listings FOR DELETE TO authenticated
   USING ((SELECT auth.uid()) = owner_id OR private.is_admin());
 
 -- pg_photos policies
-CREATE POLICY "pg_photos_public_read_live"
-  ON public.pg_photos FOR SELECT TO anon, authenticated
+CREATE POLICY "pg_photos_select_anon"
+  ON public.pg_photos FOR SELECT TO anon
+  USING (
+    EXISTS (SELECT 1 FROM public.pg_listings p WHERE p.id = pg_id AND p.listing_status = 'live')
+  );
+
+CREATE POLICY "pg_photos_select_auth"
+  ON public.pg_photos FOR SELECT TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.pg_listings p
@@ -300,8 +348,17 @@ CREATE POLICY "pg_photos_public_read_live"
     )
   );
 
-CREATE POLICY "pg_photos_owner_or_admin_write"
-  ON public.pg_photos FOR ALL TO authenticated
+CREATE POLICY "pg_photos_insert"
+  ON public.pg_photos FOR INSERT TO authenticated
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.pg_listings p
+      WHERE p.id = pg_id AND (p.owner_id = (SELECT auth.uid()) OR private.is_admin())
+    )
+  );
+
+CREATE POLICY "pg_photos_update"
+  ON public.pg_photos FOR UPDATE TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.pg_listings p
@@ -309,6 +366,15 @@ CREATE POLICY "pg_photos_owner_or_admin_write"
     )
   )
   WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.pg_listings p
+      WHERE p.id = pg_id AND (p.owner_id = (SELECT auth.uid()) OR private.is_admin())
+    )
+  );
+
+CREATE POLICY "pg_photos_delete"
+  ON public.pg_photos FOR DELETE TO authenticated
+  USING (
     EXISTS (
       SELECT 1 FROM public.pg_listings p
       WHERE p.id = pg_id AND (p.owner_id = (SELECT auth.uid()) OR private.is_admin())
@@ -316,8 +382,14 @@ CREATE POLICY "pg_photos_owner_or_admin_write"
   );
 
 -- room_types policies
-CREATE POLICY "room_types_public_read_live"
-  ON public.room_types FOR SELECT TO anon, authenticated
+CREATE POLICY "room_types_select_anon"
+  ON public.room_types FOR SELECT TO anon
+  USING (
+    EXISTS (SELECT 1 FROM public.pg_listings p WHERE p.id = pg_id AND p.listing_status = 'live')
+  );
+
+CREATE POLICY "room_types_select_auth"
+  ON public.room_types FOR SELECT TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.pg_listings p
@@ -326,8 +398,17 @@ CREATE POLICY "room_types_public_read_live"
     )
   );
 
-CREATE POLICY "room_types_owner_or_admin_write"
-  ON public.room_types FOR ALL TO authenticated
+CREATE POLICY "room_types_insert"
+  ON public.room_types FOR INSERT TO authenticated
+  WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.pg_listings p
+      WHERE p.id = pg_id AND (p.owner_id = (SELECT auth.uid()) OR private.is_admin())
+    )
+  );
+
+CREATE POLICY "room_types_update"
+  ON public.room_types FOR UPDATE TO authenticated
   USING (
     EXISTS (
       SELECT 1 FROM public.pg_listings p
@@ -335,6 +416,15 @@ CREATE POLICY "room_types_owner_or_admin_write"
     )
   )
   WITH CHECK (
+    EXISTS (
+      SELECT 1 FROM public.pg_listings p
+      WHERE p.id = pg_id AND (p.owner_id = (SELECT auth.uid()) OR private.is_admin())
+    )
+  );
+
+CREATE POLICY "room_types_delete"
+  ON public.room_types FOR DELETE TO authenticated
+  USING (
     EXISTS (
       SELECT 1 FROM public.pg_listings p
       WHERE p.id = pg_id AND (p.owner_id = (SELECT auth.uid()) OR private.is_admin())
@@ -345,13 +435,16 @@ CREATE POLICY "room_types_owner_or_admin_write"
 CREATE POLICY "inquiries_public_insert"
   ON public.inquiries FOR INSERT TO anon, authenticated
   WITH CHECK (
-    EXISTS (
+    status = 'new'
+    AND LENGTH(TRIM(visitor_name)) >= 1
+    AND LENGTH(TRIM(visitor_phone)) >= 6
+    AND EXISTS (
       SELECT 1 FROM public.pg_listings p
       WHERE p.id = pg_id AND p.listing_status = 'live'
     )
   );
 
-CREATE POLICY "inquiries_owner_or_admin_select"
+CREATE POLICY "inquiries_select_owner_or_admin"
   ON public.inquiries FOR SELECT TO authenticated
   USING (
     EXISTS (
@@ -360,7 +453,7 @@ CREATE POLICY "inquiries_owner_or_admin_select"
     )
   );
 
-CREATE POLICY "inquiries_owner_or_admin_update"
+CREATE POLICY "inquiries_update_owner_or_admin"
   ON public.inquiries FOR UPDATE TO authenticated
   USING (
     EXISTS (
@@ -375,15 +468,20 @@ CREATE POLICY "inquiries_owner_or_admin_update"
     )
   );
 
+CREATE POLICY "inquiries_delete_admin"
+  ON public.inquiries FOR DELETE TO authenticated
+  USING (private.is_admin());
+
 -- reviews policies
-CREATE POLICY "reviews_public_read_visible"
-  ON public.reviews FOR SELECT TO anon, authenticated
+CREATE POLICY "reviews_select_anon"
+  ON public.reviews FOR SELECT TO anon
   USING (is_visible = TRUE);
 
-CREATE POLICY "reviews_owner_or_admin_read_all"
+CREATE POLICY "reviews_select_auth"
   ON public.reviews FOR SELECT TO authenticated
   USING (
-    EXISTS (
+    is_visible = TRUE
+    OR EXISTS (
       SELECT 1 FROM public.pg_listings p
       WHERE p.id = pg_id AND (p.owner_id = (SELECT auth.uid()) OR private.is_admin())
     )
@@ -393,49 +491,55 @@ CREATE POLICY "reviews_public_insert_live"
   ON public.reviews FOR INSERT TO anon, authenticated
   WITH CHECK (
     is_visible = TRUE
+    AND LENGTH(TRIM(user_name)) >= 1
+    AND rating BETWEEN 1 AND 5
     AND EXISTS (
       SELECT 1 FROM public.pg_listings p
       WHERE p.id = pg_id AND p.listing_status = 'live'
     )
   );
 
-CREATE POLICY "reviews_admin_update"
+CREATE POLICY "reviews_update_admin"
   ON public.reviews FOR UPDATE TO authenticated
   USING (private.is_admin())
   WITH CHECK (private.is_admin());
 
-CREATE POLICY "reviews_admin_delete"
+CREATE POLICY "reviews_delete_admin"
   ON public.reviews FOR DELETE TO authenticated
   USING (private.is_admin());
 
 -- listing_payments policies
-CREATE POLICY "listing_payments_owner_or_admin_select"
+CREATE POLICY "listing_payments_select"
   ON public.listing_payments FOR SELECT TO authenticated
   USING (owner_id = (SELECT auth.uid()) OR private.is_admin());
 
-CREATE POLICY "listing_payments_owner_insert_pending"
+CREATE POLICY "listing_payments_insert"
   ON public.listing_payments FOR INSERT TO authenticated
   WITH CHECK (
     (owner_id = (SELECT auth.uid()) AND status = 'pending')
     OR private.is_admin()
   );
 
-CREATE POLICY "listing_payments_owner_update_utr"
+CREATE POLICY "listing_payments_update"
   ON public.listing_payments FOR UPDATE TO authenticated
-  USING (owner_id = (SELECT auth.uid()) AND status = 'pending')
-  WITH CHECK (owner_id = (SELECT auth.uid()) AND status = 'pending');
+  USING ((owner_id = (SELECT auth.uid()) AND status = 'pending') OR private.is_admin())
+  WITH CHECK ((owner_id = (SELECT auth.uid()) AND status = 'pending') OR private.is_admin());
 
-CREATE POLICY "listing_payments_admin_manage"
-  ON public.listing_payments FOR ALL TO authenticated
-  USING (private.is_admin())
-  WITH CHECK (private.is_admin());
+CREATE POLICY "listing_payments_delete"
+  ON public.listing_payments FOR DELETE TO authenticated
+  USING (private.is_admin());
 
 -- ---------------------------------------------------------------------
--- Storage Bucket for PG & Room Photos ('pg-media')
+-- Storage Bucket ('pg-media')
 -- ---------------------------------------------------------------------
 INSERT INTO storage.buckets (id, name, public)
 VALUES ('pg-media', 'pg-media', TRUE)
 ON CONFLICT (id) DO NOTHING;
+
+DROP POLICY IF EXISTS "pg_media_public_read" ON storage.objects;
+DROP POLICY IF EXISTS "pg_media_auth_insert" ON storage.objects;
+DROP POLICY IF EXISTS "pg_media_auth_update" ON storage.objects;
+DROP POLICY IF EXISTS "pg_media_auth_delete" ON storage.objects;
 
 CREATE POLICY "pg_media_public_read"
   ON storage.objects FOR SELECT TO anon, authenticated
@@ -453,8 +557,3 @@ CREATE POLICY "pg_media_auth_update"
 CREATE POLICY "pg_media_auth_delete"
   ON storage.objects FOR DELETE TO authenticated
   USING (bucket_id = 'pg-media' AND (owner_id::text = (SELECT auth.uid())::text OR private.is_admin()));
-
--- ---------------------------------------------------------------------
--- To promote a user to Admin after signing up:
--- UPDATE public.users SET role = 'admin' WHERE email = 'admin@orohomes.in';
--- ---------------------------------------------------------------------
