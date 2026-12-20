@@ -21,7 +21,7 @@ export const metadata = {
     template: '%s | OroHomes Ahmedabad',
   },
   description:
-    'Discover verified Boys, Girls, and Co-ed PGs across Ahmedabad — Navrangpura, Vastrapur, Prahlad Nagar, Bodakdev, Satellite, SG Highway, Bopal & Gota. Compare room-wise rents on Google Maps and inquire directly with zero brokerage.',
+    'Discover verified Boys, Girls, and Co-ed PGs across Ahmedabad — Navrangpura, Vastrapur, Prahlad Nagar, Bodakdev, Satellite, SG Highway, Bopal & Gota. Compare room-wise rents on an interactive map and inquire directly with zero brokerage.',
   keywords: [
     'PG in Ahmedabad',
     'verified PG Ahmedabad',
@@ -44,7 +44,7 @@ export const metadata = {
     locale: 'en_IN',
     url: SITE_URL,
     siteName: 'OroHomes',
-    title: 'OroHomes — Verified PGs in Ahmedabad on Google Maps',
+    title: 'OroHomes — Verified PGs in Ahmedabad on Interactive Map',
     description:
       'Compare verified Boys, Girls & Co-ed PGs across Ahmedabad with room-wise pricing, photos, deposits, and zero brokerage.',
   },

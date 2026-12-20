@@ -5,7 +5,7 @@ import SearchClient from '@/components/SearchClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Search Verified PGs in Ahmedabad on Google Maps',
+  title: 'Search Verified PGs in Ahmedabad on Interactive Map',
   description:
     'Filter verified Boys, Girls, and Co-ed PGs across Navrangpura, Vastrapur, Prahlad Nagar, Bodakdev, Satellite, SG Highway, Bopal & Gota in Ahmedabad.',
   alternates: { canonical: '/search' },

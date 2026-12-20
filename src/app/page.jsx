@@ -45,7 +45,7 @@ export default async function HomePage() {
 
           <p className="mt-5 text-base sm:text-lg text-slate-200 max-w-2xl mx-auto leading-relaxed">
             Explore verified Boys, Girls, and Co-ed PGs across Navrangpura, Vastrapur, Prahlad Nagar,
-            Bodakdev, Satellite &amp; SG Highway on Google Maps. Inspect room-wise photos,
+            Bodakdev, Satellite &amp; SG Highway on an interactive map. Inspect room-wise photos,
             deposits, and reviews — zero brokerage.
           </p>
 
