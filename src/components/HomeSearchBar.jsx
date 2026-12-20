@@ -34,7 +34,7 @@ export default function HomeSearchBar() {
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder="City, area, college, or landmark..."
+            placeholder="Navrangpura, Vastrapur, SG Highway, college..."
             className="w-full text-sm font-semibold text-[#0f2942] placeholder:text-slate-400 placeholder:font-normal bg-transparent focus:outline-none"
           />
         </div>

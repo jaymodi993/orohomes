@@ -16,14 +16,14 @@ export default function Footer() {
               </span>
             </Link>
             <p className="text-sm text-slate-400 max-w-md leading-relaxed">
-              Map-first Paying Guest (PG) discovery across India’s top tech and student
-              neighborhoods. Compare room-wise rents, view real photos, read verified tenant
-              reviews, and connect directly with PG owners — zero brokerage.
+              Ahmedabad’s map-first Paying Guest (PG) discovery platform. Compare room-wise
+              rents across Navrangpura, Vastrapur, Prahlad Nagar, Bodakdev, Satellite &amp;
+              SG Highway — zero brokerage.
             </p>
             <div className="flex flex-wrap items-center gap-4 mt-5 text-xs text-slate-400">
               <span className="inline-flex items-center gap-1.5">
                 <Mail className="w-3.5 h-3.5 text-teal-400" />
-                hello@orohomes.in
+                orohomesamd@gmail.com
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Phone className="w-3.5 h-3.5 text-teal-400" />
@@ -33,26 +33,31 @@ export default function Footer() {
           </div>
 
           <div>
-            <h4 className="text-white font-semibold text-sm mb-3">Explore Cities</h4>
+            <h4 className="text-white font-semibold text-sm mb-3">Ahmedabad Localities</h4>
             <ul className="space-y-2 text-sm text-slate-400">
               <li>
-                <Link href="/search?city=Bengaluru" className="hover:text-teal-300 transition">
-                  PGs in Bengaluru
+                <Link href="/search?area=Navrangpura" className="hover:text-teal-300 transition">
+                  PGs in Navrangpura
                 </Link>
               </li>
               <li>
-                <Link href="/search?city=Pune" className="hover:text-teal-300 transition">
-                  PGs in Pune
+                <Link href="/search?area=Vastrapur" className="hover:text-teal-300 transition">
+                  PGs in Vastrapur
                 </Link>
               </li>
               <li>
-                <Link href="/search?city=Hyderabad" className="hover:text-teal-300 transition">
-                  PGs in Hyderabad
+                <Link href="/search?area=Prahlad+Nagar" className="hover:text-teal-300 transition">
+                  PGs in Prahlad Nagar
                 </Link>
               </li>
               <li>
-                <Link href="/search?city=Delhi+NCR" className="hover:text-teal-300 transition">
-                  PGs in Delhi NCR
+                <Link href="/search?area=Bodakdev" className="hover:text-teal-300 transition">
+                  PGs in Bodakdev &amp; SBR
+                </Link>
+              </li>
+              <li>
+                <Link href="/search?area=SG+Highway" className="hover:text-teal-300 transition">
+                  PGs on SG Highway
                 </Link>
               </li>
             </ul>

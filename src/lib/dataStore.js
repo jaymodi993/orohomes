@@ -315,8 +315,8 @@ function sanitizeSocialLinks(raw) {
 function validateLatLng(lat, lng) {
   const la = Number(lat);
   const ln = Number(lng);
-  const validLat = Number.isFinite(la) && la >= -90 && la <= 90 ? la : 12.9352;
-  const validLng = Number.isFinite(ln) && ln >= -180 && ln <= 180 ? ln : 77.6245;
+  const validLat = Number.isFinite(la) && la >= -90 && la <= 90 ? la : 23.0285;
+  const validLng = Number.isFinite(ln) && ln >= -180 && ln <= 180 ? ln : 72.536;
   return { latitude: validLat, longitude: validLng };
 }
 

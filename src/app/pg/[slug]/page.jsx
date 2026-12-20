@@ -114,8 +114,8 @@ export default async function PgDetailPage({ params }) {
         {
           '@type': 'ListItem',
           position: 2,
-          name: `PGs in ${pg.city}`,
-          item: `${SITE_URL}/search?city=${encodeURIComponent(pg.city)}`,
+          name: `PGs in ${pg.area}, Ahmedabad`,
+          item: `${SITE_URL}/search?area=${encodeURIComponent(pg.area)}`,
         },
         { '@type': 'ListItem', position: 3, name: pg.name, item: pageUrl },
       ],

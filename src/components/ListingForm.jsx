@@ -41,12 +41,12 @@ export default function ListingForm({
   const [form, setForm] = useState({
     name: initialData?.name || '',
     gender_type: initialData?.gender_type || 'co-ed',
-    city: initialData?.city || 'Bengaluru',
+    city: initialData?.city || 'Ahmedabad',
     area: initialData?.area || '',
     address: initialData?.address || '',
     description: initialData?.description || '',
-    latitude: initialData?.latitude || 12.9352,
-    longitude: initialData?.longitude || 77.6245,
+    latitude: initialData?.latitude || 23.0365,
+    longitude: initialData?.longitude || 72.5611,
     contact_phone: initialData?.contact_phone || '',
     contact_email: initialData?.contact_email || '',
     website_url: initialData?.website_url || '',
@@ -251,7 +251,7 @@ export default function ListingForm({
               required
               value={form.name}
               onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g., Golden Leaf Co-Living Koramangala"
+              placeholder="e.g., Sabarmati Heights Co-Living Navrangpura"
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 focus:border-[#0d9488]"
             />
           </div>
@@ -276,7 +276,7 @@ export default function ListingForm({
               required
               value={form.city}
               onChange={(e) => setForm({ ...form, city: e.target.value })}
-              placeholder="Bengaluru"
+              placeholder="Ahmedabad"
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 focus:border-[#0d9488]"
             />
           </div>
@@ -290,7 +290,7 @@ export default function ListingForm({
               required
               value={form.area}
               onChange={(e) => setForm({ ...form, area: e.target.value })}
-              placeholder="e.g., Koramangala 4th Block"
+              placeholder="e.g., Navrangpura / Prahlad Nagar / Vastrapur"
               className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#0d9488]/30 focus:border-[#0d9488]"
             />
           </div>
@@ -331,11 +331,12 @@ export default function ListingForm({
         <LocationPicker
           latitude={form.latitude}
           longitude={form.longitude}
-          onChange={({ latitude, longitude, city }) =>
+          onChange={({ latitude, longitude, area, city }) =>
             setForm((prev) => ({
               ...prev,
               latitude,
               longitude,
+              ...(area ? { area } : {}),
               ...(city ? { city } : {}),
             }))
           }

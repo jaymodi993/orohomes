@@ -5,14 +5,14 @@ import SearchClient from '@/components/SearchClient';
 export const dynamic = 'force-dynamic';
 
 export const metadata = {
-  title: 'Search Verified PGs on Interactive Map',
+  title: 'Search Verified PGs in Ahmedabad on Google Maps',
   description:
-    'Filter verified Boys, Girls, and Co-ed PGs by locality, budget, sharing type, AC/Non-AC, and amenities on an Airbnb-style split-screen map.',
+    'Filter verified Boys, Girls, and Co-ed PGs across Navrangpura, Vastrapur, Prahlad Nagar, Bodakdev, Satellite, SG Highway, Bopal & Gota in Ahmedabad.',
   alternates: { canonical: '/search' },
   openGraph: {
-    title: 'Search Verified PGs on Interactive Map | OroHomes',
+    title: 'Search Verified PGs in Ahmedabad | OroHomes',
     description:
-      'Compare monthly rents on an interactive map and inquire directly with PG owners — zero brokerage.',
+      'Compare monthly rents across Ahmedabad on an interactive map and inquire directly with PG owners — zero brokerage.',
   },
 };
 
@@ -21,6 +21,7 @@ export default async function SearchPage({ searchParams }) {
   const initialPgs = await listPgs({
     q: sp?.q || '',
     city: sp?.city || '',
+    area: sp?.area || '',
     gender: sp?.gender || '',
     maxPrice: sp?.maxPrice || '',
     sharing: sp?.sharing || '',

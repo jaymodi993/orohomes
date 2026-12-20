@@ -3,7 +3,7 @@
 import { useEffect, useMemo } from 'react';
 import { MapContainer, TileLayer, Marker, useMap, useMapEvents } from 'react-leaflet';
 import L from 'leaflet';
-import { POPULAR_CITIES } from '@/lib/constants';
+import { AHMEDABAD_LOCALITIES } from '@/lib/constants';
 
 const pickerIcon = L.divIcon({
   className: 'oro-price-marker-wrapper',
@@ -36,9 +36,9 @@ function ClickHandler({ onChange }) {
   return null;
 }
 
-export default function LocationPickerInner({ latitude = 12.9352, longitude = 77.6245, onChange }) {
-  const lat = Number(latitude) || 12.9352;
-  const lng = Number(longitude) || 77.6245;
+export default function LocationPickerInner({ latitude = 23.0365, longitude = 72.5611, onChange }) {
+  const lat = Number(latitude) || 23.0365;
+  const lng = Number(longitude) || 72.5611;
 
   const eventHandlers = useMemo(
     () => ({
@@ -56,16 +56,16 @@ export default function LocationPickerInner({ latitude = 12.9352, longitude = 77
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium text-slate-500">Jump to city:</span>
-        {POPULAR_CITIES.map((city) => (
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-xs font-medium text-slate-500">Jump to area:</span>
+        {AHMEDABAD_LOCALITIES.slice(0, 8).map((loc) => (
           <button
-            key={city.name}
+            key={loc.name}
             type="button"
-            onClick={() => onChange?.({ latitude: city.lat, longitude: city.lng, city: city.name })}
+            onClick={() => onChange?.({ latitude: loc.lat, longitude: loc.lng, area: loc.name, city: 'Ahmedabad' })}
             className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-teal-50 hover:text-[#0f766e] text-slate-700 text-xs font-medium transition cursor-pointer"
           >
-            {city.name}
+            {loc.name}
           </button>
         ))}
       </div>

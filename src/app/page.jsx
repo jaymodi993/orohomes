@@ -36,17 +36,17 @@ export default async function HomePage() {
         <div className="relative max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-20 lg:pt-24 lg:pb-28 text-center">
           <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-sm border border-white/20 text-xs font-semibold text-teal-200 mb-6">
             <Sparkles className="w-3.5 h-3.5" />
-            Map-First PG Discovery · Zero Brokerage · Direct Owner Contact
+            Ahmedabad’s Map-First PG Discovery · Zero Brokerage · Direct Owner Contact
           </div>
 
           <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight leading-[1.1] max-w-4xl mx-auto">
-            Find your next PG by <span className="text-teal-300">locality, map &amp; real room price</span>
+            Find your next PG in <span className="text-teal-300">Ahmedabad</span> by map &amp; real room price
           </h1>
 
           <p className="mt-5 text-base sm:text-lg text-slate-200 max-w-2xl mx-auto leading-relaxed">
-            Explore verified Boys, Girls, and Co-ed PGs on an interactive map. Inspect
-            room-wise photos, security deposits, and tenant reviews — then message the
-            owner directly.
+            Explore verified Boys, Girls, and Co-ed PGs across Navrangpura, Vastrapur, Prahlad Nagar,
+            Bodakdev, Satellite &amp; SG Highway on Google Maps. Inspect room-wise photos,
+            deposits, and reviews — zero brokerage.
           </p>
 
           {/* Search Bar */}
@@ -56,12 +56,12 @@ export default async function HomePage() {
 
           {/* Quick Locality Pills */}
           <div className="flex flex-wrap items-center justify-center gap-2 mt-6 text-xs">
-            <span className="text-slate-300 font-medium mr-1">Popular hubs:</span>
-            {['Koramangala', 'Indiranagar', 'HSR Layout', 'Viman Nagar', 'Gachibowli', 'North Campus'].map(
+            <span className="text-slate-300 font-medium mr-1">Popular areas:</span>
+            {['Navrangpura', 'Vastrapur', 'Prahlad Nagar', 'Bodakdev', 'Satellite', 'SG Highway', 'Bopal', 'Gota'].map(
               (hub) => (
                 <Link
                   key={hub}
-                  href={`/search?q=${encodeURIComponent(hub)}`}
+                  href={`/search?area=${encodeURIComponent(hub)}`}
                   className="px-3 py-1 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 text-white font-medium transition"
                 >
                   {hub}
@@ -72,15 +72,15 @@ export default async function HomePage() {
         </div>
       </section>
 
-      {/* Popular Cities */}
+      {/* Popular Ahmedabad Localities */}
       <section className="max-w-[1440px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="flex items-end justify-between gap-4 mb-7">
           <div>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-[#0f2942] tracking-tight">
-              Explore by City
+              Explore Top Ahmedabad Localities
             </h2>
             <p className="text-sm text-slate-500 mt-1">
-              Jump straight into the interactive split-screen map for top student &amp; IT hubs.
+              Jump straight into the split-screen map for student &amp; corporate hubs across Ahmedabad.
             </p>
           </div>
           <Link
@@ -92,23 +92,23 @@ export default async function HomePage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-          {POPULAR_CITIES.map((city) => (
+          {POPULAR_CITIES.map((area) => (
             <Link
-              key={city.name}
-              href={`/search?city=${encodeURIComponent(city.name)}`}
+              key={area.name}
+              href={`/search?area=${encodeURIComponent(area.name)}`}
               className="group relative rounded-2xl overflow-hidden aspect-[4/3] bg-slate-200 shadow-sm hover:shadow-xl transition"
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={city.image}
-                alt={city.name}
+                src={area.image}
+                alt={`PGs in ${area.name}, Ahmedabad`}
                 loading="lazy"
                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#0f2942]/90 via-[#0f2942]/25 to-transparent" />
               <div className="absolute bottom-4 left-4 right-4 text-white">
-                <h3 className="text-xl font-extrabold">{city.name}</h3>
-                <p className="text-xs text-slate-200 mt-0.5 line-clamp-1">{city.subtitle}</p>
+                <h3 className="text-xl font-extrabold">{area.name}</h3>
+                <p className="text-xs text-slate-200 mt-0.5 line-clamp-1">{area.subtitle}</p>
               </div>
             </Link>
           ))}

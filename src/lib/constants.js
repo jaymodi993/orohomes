@@ -1,5 +1,6 @@
 export const SITE_NAME = 'OroHomes';
-export const SITE_TAGLINE = 'Verified PGs, Mapped by Locality & Real Room Prices';
+export const SITE_CITY = 'Ahmedabad';
+export const SITE_TAGLINE = 'Verified PGs in Ahmedabad, Mapped by Locality & Real Room Prices';
 
 export const LISTING_FEE_TIERS = [
   { amount: 500, label: 'Starter Listing', description: 'Up to 3 room types & 6 photos' },
@@ -74,42 +75,94 @@ export const PAYMENT_STATUS_META = {
   rejected: { label: 'Rejected', color: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 
-export const POPULAR_CITIES = [
+export const AHMEDABAD_LOCALITIES = [
   {
-    name: 'Bengaluru',
-    subtitle: 'Koramangala, Indiranagar, HSR Layout',
-    lat: 12.9352,
-    lng: 77.6245,
-    zoom: 12,
-    image: 'https://images.unsplash.com/photo-1596176530529-78163a4f7af2?auto=format&fit=crop&w=900&q=80',
+    name: 'Navrangpura',
+    subtitle: 'Near HL College, CEPT & Gujarat University',
+    lat: 23.0365,
+    lng: 72.5611,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=900&q=80',
   },
   {
-    name: 'Pune',
-    subtitle: 'Hinjewadi, Viman Nagar, Baner',
-    lat: 18.5679,
-    lng: 73.9143,
-    zoom: 12,
-    image: 'https://images.unsplash.com/photo-1567157577867-05ccb1388e66?auto=format&fit=crop&w=900&q=80',
+    name: 'Prahlad Nagar',
+    subtitle: 'SG Highway corporate towers & cafes',
+    lat: 23.0124,
+    lng: 72.5074,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=900&q=80',
   },
   {
-    name: 'Hyderabad',
-    subtitle: 'Gachibowli, Madhapur, Kondapur',
-    lat: 17.4435,
-    lng: 78.3772,
-    zoom: 12,
-    image: 'https://images.unsplash.com/photo-1570168007204-dfb528c6958f?auto=format&fit=crop&w=900&q=80',
+    name: 'Vastrapur',
+    subtitle: 'Near IIM Ahmedabad & Alpha One Mall',
+    lat: 23.0358,
+    lng: 72.5293,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?auto=format&fit=crop&w=900&q=80',
   },
   {
-    name: 'Delhi NCR',
-    subtitle: 'North Campus, Noida Sec 62, Gurgaon',
-    lat: 28.6289,
-    lng: 77.3649,
-    zoom: 11,
-    image: 'https://images.unsplash.com/photo-1587474260584-136574528ed5?auto=format&fit=crop&w=900&q=80',
+    name: 'Bodakdev',
+    subtitle: 'Sindhu Bhavan Road & Judges Bungalow',
+    lat: 23.0387,
+    lng: 72.5117,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1493809842364-78817add7ffb?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    name: 'Satellite',
+    subtitle: 'Jodhpur Cross Road & Shyamal',
+    lat: 23.0258,
+    lng: 72.5205,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1554995207-c18c203602cb?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    name: 'SG Highway',
+    subtitle: 'Mondeal, Iscon & Vaishnodevi corridor',
+    lat: 23.0504,
+    lng: 72.5186,
+    zoom: 13,
+    image: 'https://images.unsplash.com/photo-1560185007-cde436f6a4d0?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    name: 'Bopal',
+    subtitle: 'South Bopal & Ambli-Bopal residential hub',
+    lat: 23.0303,
+    lng: 72.4634,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1595526114035-0d45ed16cfbf?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    name: 'Gota',
+    subtitle: 'SG Highway North & Silver Oak University',
+    lat: 23.1038,
+    lng: 72.5409,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1512918728675-ed5a9ecdebfd?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    name: 'Thaltej',
+    subtitle: 'Thaltej Metro & Zydus Hospital Road',
+    lat: 23.0496,
+    lng: 72.5015,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1536376072261-38c75010e6c9?auto=format&fit=crop&w=900&q=80',
+  },
+  {
+    name: 'Maninagar',
+    subtitle: 'East Ahmedabad & Kankaria Lake area',
+    lat: 22.9964,
+    lng: 72.6033,
+    zoom: 14,
+    image: 'https://images.unsplash.com/photo-1505691723518-36a5ac3be353?auto=format&fit=crop&w=900&q=80',
   },
 ];
 
-export const DEFAULT_MAP_CENTER = [12.9352, 77.6245];
+// Featured 4 cards for the Home page
+export const POPULAR_CITIES = AHMEDABAD_LOCALITIES.slice(0, 4);
+
+// Ahmedabad City Center (Navrangpura / Ashram Road)
+export const DEFAULT_MAP_CENTER = [23.0285, 72.536];
 export const DEFAULT_MAP_ZOOM = 12;
 
 export const FALLBACK_PG_IMAGE =

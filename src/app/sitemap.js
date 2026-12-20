@@ -1,5 +1,5 @@
 import { listPgs } from '@/lib/dataStore';
-import { POPULAR_CITIES } from '@/lib/constants';
+import { AHMEDABAD_LOCALITIES } from '@/lib/constants';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,11 +28,11 @@ export default async function sitemap() {
     },
   ];
 
-  const cityRoutes = POPULAR_CITIES.map((city) => ({
-    url: `${SITE_URL}/search?city=${encodeURIComponent(city.name)}`,
+  const areaRoutes = AHMEDABAD_LOCALITIES.map((loc) => ({
+    url: `${SITE_URL}/search?area=${encodeURIComponent(loc.name)}`,
     lastModified: new Date(),
     changeFrequency: 'daily',
-    priority: 0.8,
+    priority: 0.85,
   }));
 
   const pgRoutes = pgs.map((pg) => ({
@@ -42,5 +42,5 @@ export default async function sitemap() {
     priority: 0.85,
   }));
 
-  return [...staticRoutes, ...cityRoutes, ...pgRoutes];
+  return [...staticRoutes, ...areaRoutes, ...pgRoutes];
 }

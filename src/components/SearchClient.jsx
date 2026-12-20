@@ -12,7 +12,7 @@ import {
   Loader2,
   MapPinOff,
 } from 'lucide-react';
-import { FACILITIES, GENDER_OPTIONS, POPULAR_CITIES, SHARING_OPTIONS } from '@/lib/constants';
+import { AHMEDABAD_LOCALITIES, FACILITIES, GENDER_OPTIONS, SHARING_OPTIONS } from '@/lib/constants';
 import PgCard from './PgCard';
 import MapView from './MapView';
 
@@ -30,7 +30,7 @@ export default function SearchClient({ initialPgs = [] }) {
 
   const [filters, setFilters] = useState({
     q: searchParams.get('q') || '',
-    city: searchParams.get('city') || 'all',
+    area: searchParams.get('area') || 'all',
     gender: searchParams.get('gender') || 'all',
     maxPrice: searchParams.get('maxPrice') || '',
     sharing: searchParams.get('sharing') || 'all',
@@ -46,7 +46,7 @@ export default function SearchClient({ initialPgs = [] }) {
     try {
       const params = new URLSearchParams();
       if (activeFilters.q?.trim()) params.set('q', activeFilters.q.trim());
-      if (activeFilters.city && activeFilters.city !== 'all') params.set('city', activeFilters.city);
+      if (activeFilters.area && activeFilters.area !== 'all') params.set('area', activeFilters.area);
       if (activeFilters.gender && activeFilters.gender !== 'all') params.set('gender', activeFilters.gender);
       if (activeFilters.maxPrice) params.set('maxPrice', activeFilters.maxPrice);
       if (activeFilters.sharing && activeFilters.sharing !== 'all') params.set('sharing', activeFilters.sharing);
@@ -80,7 +80,7 @@ export default function SearchClient({ initialPgs = [] }) {
 
       const urlParams = new URLSearchParams();
       if (filters.q?.trim()) urlParams.set('q', filters.q.trim());
-      if (filters.city && filters.city !== 'all') urlParams.set('city', filters.city);
+      if (filters.area && filters.area !== 'all') urlParams.set('area', filters.area);
       if (filters.gender && filters.gender !== 'all') urlParams.set('gender', filters.gender);
       if (filters.maxPrice) urlParams.set('maxPrice', filters.maxPrice);
       if (filters.sharing && filters.sharing !== 'all') urlParams.set('sharing', filters.sharing);
@@ -117,7 +117,7 @@ export default function SearchClient({ initialPgs = [] }) {
     setMapBounds(null);
     setFilters({
       q: '',
-      city: 'all',
+      area: 'all',
       gender: 'all',
       maxPrice: '',
       sharing: 'all',
@@ -133,7 +133,7 @@ export default function SearchClient({ initialPgs = [] }) {
     (filters.sharing !== 'all' ? 1 : 0) +
     (filters.acOnly ? 1 : 0) +
     filters.facilities.length +
-    (filters.city !== 'all' ? 1 : 0);
+    (filters.area !== 'all' ? 1 : 0);
 
   return (
     <div className="flex flex-col h-[calc(100vh-64px)] overflow-hidden">
@@ -161,20 +161,20 @@ export default function SearchClient({ initialPgs = [] }) {
             )}
           </div>
 
-          {/* City select */}
+          {/* Ahmedabad Area select */}
           <select
-            value={filters.city}
+            value={filters.area}
             onChange={(e) => {
               setSearchByMapBounds(false);
               setMapBounds(null);
-              setFilters((p) => ({ ...p, city: e.target.value }));
+              setFilters((p) => ({ ...p, area: e.target.value }));
             }}
             className="h-9 shrink-0 whitespace-nowrap rounded-full border border-slate-200 bg-white px-3.5 text-xs font-semibold text-[#0f2942] focus:outline-none focus:border-[#0d9488] cursor-pointer"
           >
-            <option value="all">All Cities</option>
-            {POPULAR_CITIES.map((c) => (
-              <option key={c.name} value={c.name}>
-                {c.name}
+            <option value="all">All Ahmedabad Areas</option>
+            {AHMEDABAD_LOCALITIES.map((loc) => (
+              <option key={loc.name} value={loc.name}>
+                {loc.name}
               </option>
             ))}
           </select>
@@ -273,7 +273,7 @@ export default function SearchClient({ initialPgs = [] }) {
               {loading && <Loader2 className="w-4 h-4 animate-spin text-[#0d9488]" />}
               <span>
                 {pgs.length} verified PG{pgs.length === 1 ? '' : 's'}
-                {filters.city !== 'all' ? ` in ${filters.city}` : ''}
+                {filters.area !== 'all' ? ` in ${filters.area}` : ' in Ahmedabad'}
                 {searchByMapBounds ? ' in map area' : ''}
               </span>
             </p>
