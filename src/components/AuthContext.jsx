@@ -36,10 +36,15 @@ const AuthContext = createContext({
   user: null,
   loading: true,
   isSupabaseMode: false,
+  passwordRecoveryActive: false,
+  clearPasswordRecovery: () => {},
   signIn: async () => {},
   signUp: async () => {},
   signInDemo: () => {},
   signOut: async () => {},
+  sendPasswordResetOtp: async () => {},
+  verifyPasswordResetOtp: async () => {},
+  updatePassword: async () => {},
   getAuthHeaders: async () => ({}),
 });
 
@@ -47,12 +52,13 @@ export function AuthProvider({ children }) {
   const isSupabaseMode = isSupabaseClientConfigured();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [passwordRecoveryActive, setPasswordRecoveryActive] = useState(false);
 
   const loadSupabaseProfile = useCallback(async (authUser) => {
     const supabase = getSupabaseClient();
     if (!supabase || !authUser) {
       setUser(null);
-      return;
+      return null;
     }
     const { data: profile } = await supabase
       .from('users')
@@ -60,15 +66,15 @@ export function AuthProvider({ children }) {
       .eq('id', authUser.id)
       .maybeSingle();
 
-    setUser(
-      profile || {
-        id: authUser.id,
-        email: authUser.email,
-        name: authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'User',
-        phone: authUser.user_metadata?.phone || '',
-        role: authUser.user_metadata?.requested_role === 'owner' ? 'owner' : 'user',
-      }
-    );
+    const resolved = profile || {
+      id: authUser.id,
+      email: authUser.email,
+      name: authUser.user_metadata?.name || authUser.email?.split('@')[0] || 'User',
+      phone: authUser.user_metadata?.phone || '',
+      role: authUser.user_metadata?.requested_role === 'owner' ? 'owner' : 'user',
+    };
+    setUser(resolved);
+    return resolved;
   }, []);
 
   useEffect(() => {
@@ -80,7 +86,10 @@ export function AuthProvider({ children }) {
         }
         setLoading(false);
       });
-      const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
+      const { data: sub } = supabase.auth.onAuthStateChange(async (event, session) => {
+        if (event === 'PASSWORD_RECOVERY') {
+          setPasswordRecoveryActive(true);
+        }
         if (session?.user) {
           await loadSupabaseProfile(session.user);
         } else {
@@ -105,10 +114,12 @@ export function AuthProvider({ children }) {
     async (email, password) => {
       if (isSupabaseMode) {
         const supabase = getSupabaseClient();
-        const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+        const { data, error } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
         if (error) throw error;
-        await loadSupabaseProfile(data.user);
-        return data.user;
+        return await loadSupabaseProfile(data.user);
       }
 
       const match =
@@ -132,14 +143,14 @@ export function AuthProvider({ children }) {
       if (isSupabaseMode) {
         const supabase = getSupabaseClient();
         const { data, error } = await supabase.auth.signUp({
-          email,
+          email: email.trim(),
           password,
           options: {
-            data: { name, phone, requested_role: safeRole },
+            data: { name: name.trim(), phone: phone.trim(), requested_role: safeRole },
           },
         });
         if (error) throw error;
-        if (data?.user) {
+        if (data?.user && data?.session) {
           await loadSupabaseProfile(data.user);
         }
         return data;
@@ -159,6 +170,77 @@ export function AuthProvider({ children }) {
     [isSupabaseMode, loadSupabaseProfile]
   );
 
+  const sendPasswordResetOtp = useCallback(
+    async (email) => {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      if (!cleanEmail) throw new Error('Please enter your email address.');
+      if (!isSupabaseMode) {
+        throw new Error('Password reset OTP requires Supabase Auth to be connected.');
+      }
+      const supabase = getSupabaseClient();
+      const redirectTo =
+        typeof window !== 'undefined' ? `${window.location.origin}/auth?mode=reset` : undefined;
+      const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
+        redirectTo,
+      });
+      if (error) throw error;
+      return { email: cleanEmail };
+    },
+    [isSupabaseMode]
+  );
+
+  const verifyPasswordResetOtp = useCallback(
+    async (email, token) => {
+      const cleanEmail = String(email || '').trim().toLowerCase();
+      const cleanToken = String(token || '').replace(/\D/g, '').trim();
+      if (cleanToken.length < 6) {
+        throw new Error('Please enter the 6-digit OTP code from your email.');
+      }
+      if (!isSupabaseMode) {
+        throw new Error('Password reset OTP requires Supabase Auth to be connected.');
+      }
+      const supabase = getSupabaseClient();
+      const { data, error } = await supabase.auth.verifyOtp({
+        email: cleanEmail,
+        token: cleanToken,
+        type: 'recovery',
+      });
+      if (error) throw error;
+      setPasswordRecoveryActive(true);
+      if (data?.user) {
+        await loadSupabaseProfile(data.user);
+      }
+      return data;
+    },
+    [isSupabaseMode, loadSupabaseProfile]
+  );
+
+  const updatePassword = useCallback(
+    async (newPassword) => {
+      if (!newPassword || newPassword.length < 8) {
+        throw new Error('Password must be at least 8 characters long.');
+      }
+      if (!isSupabaseMode) {
+        throw new Error('Password update requires Supabase Auth to be connected.');
+      }
+      const supabase = getSupabaseClient();
+      const { data, error } = await supabase.auth.updateUser({
+        password: newPassword,
+      });
+      if (error) throw error;
+      setPasswordRecoveryActive(false);
+      if (data?.user) {
+        return await loadSupabaseProfile(data.user);
+      }
+      return null;
+    },
+    [isSupabaseMode, loadSupabaseProfile]
+  );
+
+  const clearPasswordRecovery = useCallback(() => {
+    setPasswordRecoveryActive(false);
+  }, []);
+
   const signInDemo = useCallback((account) => {
     const clean = {
       id: account.id,
@@ -173,6 +255,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    setPasswordRecoveryActive(false);
     if (isSupabaseMode) {
       const supabase = getSupabaseClient();
       await supabase.auth.signOut();
@@ -201,10 +284,15 @@ export function AuthProvider({ children }) {
         user,
         loading,
         isSupabaseMode,
+        passwordRecoveryActive,
+        clearPasswordRecovery,
         signIn,
         signUp,
         signInDemo,
         signOut,
+        sendPasswordResetOtp,
+        verifyPasswordResetOtp,
+        updatePassword,
         getAuthHeaders,
       }}
     >
